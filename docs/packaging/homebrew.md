@@ -14,7 +14,7 @@ Useful when you administer a Linux VPS from a macOS workstation
 
 ## Tap setup (one-time)
 
-A single Homebrew tap can host every formula you ever publish —
+A single Homebrew tap can host every cask/formula you ever publish —
 that's the whole design of taps. shellboto uses
 `amiwrpremium/homebrew-tap` (the operator's existing tap; the
 `homebrew-` prefix is required by Homebrew's tap discovery, the
@@ -34,8 +34,9 @@ For the operator:
    `shellboto` repo.
 
 Once set, every shellboto release pushes
-`Formula/shellboto.rb` into the tap. Other projects can write to
-`Formula/<their-name>.rb` in the same tap independently.
+`Casks/shellboto.rb` into the tap. Other projects can write to
+`Casks/<their-name>.rb` (or `Formula/<their-name>.rb`) in the same
+tap independently.
 
 ## Install (user-facing)
 
@@ -50,7 +51,7 @@ Or in one line (combining tap + install):
 brew install amiwrpremium/tap/shellboto
 ```
 
-The `amiwrpremium/tap/...` shorthand is `<owner>/<short-tap-name>/<formula>`.
+The `amiwrpremium/tap/...` shorthand is `<owner>/<short-tap-name>/<cask>`.
 The short tap name is the part after `homebrew-` in the repo
 name — so `homebrew-tap` becomes just `tap` in the URL.
 
@@ -61,36 +62,65 @@ brew update
 brew upgrade shellboto
 ```
 
-## Formula
+## Cask
 
-Goreleaser writes `Formula/shellboto.rb` to the tap. Generated
-per-release from `.goreleaser.yaml`'s `brews:` block + the
-scaffold in `packaging/homebrew/shellboto.rb`. The real `url` +
-`sha256` fields are filled in by goreleaser based on the
-archive it just built.
+Goreleaser writes `Casks/shellboto.rb` to the tap, generated
+per-release from `.goreleaser.yaml`'s `homebrew_casks:` block. The
+`url` + `sha256` fields are filled in by goreleaser from the
+archives it just built (darwin and linux, amd64 + arm64).
 
-Example of the generated formula:
+Example of the generated cask (abridged):
 
 ```ruby
-class Shellboto < Formula
-  desc "Telegram bot that gives whitelisted users a live bash shell on the VPS"
-  homepage "https://github.com/amiwrpremium/shellboto"
-  url "https://github.com/amiwrpremium/shellboto/releases/download/v0.2.0/shellboto_0.2.0_darwin_arm64.tar.gz"
-  sha256 "abc123..."
-  license "MIT"
+cask "shellboto" do
   version "0.2.0"
 
-  def install
-    bin.install "shellboto"
+  on_macos do
+    on_arm do
+      url "https://github.com/amiwrpremium/shellboto/releases/download/v0.2.0/shellboto_0.2.0_darwin_arm64.tar.gz"
+      sha256 "abc123..."
+    end
+    # on_intel, on_linux blocks likewise
   end
 
-  test do
-    assert_match "shellboto", shell_output("#{bin}/shellboto -version")
+  name "shellboto"
+  desc "Telegram bot that gives whitelisted users a live bash shell on the VPS"
+  homepage "https://github.com/amiwrpremium/shellboto"
+
+  binary "shellboto"
+
+  postflight_steps do
+    on_macos do
+      run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{staged_path}}/shellboto"]
+    end
   end
 end
 ```
 
-Homebrew picks the matching archive for the user's OS + arch.
+Homebrew picks the matching archive for the user's OS + arch. The
+binaries are not signed or notarized, so the post-install step
+strips the macOS quarantine bit; without it Gatekeeper refuses to
+run the binary ("is damaged and can't be opened").
+
+### Migrating from the old Formula
+
+Releases up to v0.1.3 pushed `Formula/shellboto.rb` via goreleaser's
+`brews:` block, which goreleaser deprecated (hard-deprecated in
+v2.16, so `goreleaser check` fails on it). After the first release
+that pushes the cask, clean up the tap repo once:
+
+1. Add `tap_migrations.json` at the tap root so existing installs
+   follow the rename:
+
+   ```json
+   {
+     "shellboto": "shellboto"
+   }
+   ```
+
+2. Delete `Formula/shellboto.rb`.
+
+Existing users then get the cask on their next `brew upgrade`.
 
 ## PAT rotation
 
@@ -103,7 +133,7 @@ Rotation procedure:
 1. Generate a new PAT (same scope).
 2. Replace the `HOMEBREW_TAP_GITHUB_TOKEN` secret in shellboto.
 3. Revoke the old PAT.
-4. Next release, the formula push resumes.
+4. Next release, the cask push resumes.
 
 No urgency if the tap goes stale — you just can't `brew upgrade`
 until it's fixed.
@@ -128,23 +158,22 @@ but the `install.sh` installer is a better path for Linux:
 - Prompts for token + superadmin.
 - Configures `/etc/shellboto/env`.
 
-Homebrew on Linux gets you just the binary in `~/.linuxbrew/bin/`.
+Homebrew on Linux gets you just the binary on your `PATH`.
 
-## What's NOT in the formula
+## What's NOT in the cask
 
 - **systemd unit** — Homebrew on macOS has no systemd. If you
   want launchd, write your own plist; shellboto doesn't ship
   one.
-- **config template** — `brew install` is binary-only. Run
-  `shellboto` with `-config /path/to/manually/created/config`.
-- **bash completions** — could be generated via
-  `bin.install_symlink`; not shipped today.
+- **installed config** — the example configs ship inside the
+  archive (see the cask caveats for the copy commands), but nothing
+  is written to `/etc/shellboto/` for you.
+- **shell completions** — `shellboto completion bash|zsh|fish`
+  prints them; the cask doesn't install them today.
 
 ## Reading the code
 
-- `.goreleaser.yaml` `brews:` block.
-- `packaging/homebrew/shellboto.rb` — reference scaffold (not
-  what gets shipped).
+- `.goreleaser.yaml` `homebrew_casks:` block.
 
 ## Read next
 

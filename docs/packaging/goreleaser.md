@@ -95,28 +95,38 @@ nfpms:
 See [deb-rpm.md](deb-rpm.md) for what the postinstall/preremove
 hooks do.
 
-## `brews`
+## `homebrew_casks`
 
 ```yaml
-brews:
+homebrew_casks:
   - name: shellboto
+    binaries: [shellboto]
     repository:
       owner: amiwrpremium
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    directory: Formula
     homepage: https://github.com/amiwrpremium/shellboto
     description: "Telegram bot that gives whitelisted users a live bash shell on the VPS"
-    license: MIT
     commit_author:
-      name: shellboto-release-bot
-      email: release@shellboto.invalid
-    test: |
-      assert_match "shellboto", shell_output("#{bin}/shellboto -version")
+      name: goreleaserbot
+      email: goreleaser@shellboto.dev
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/shellboto"]
+          end
+    caveats: |
+      ...
 ```
 
-Pushes a formula file to the tap repo each release. `test` block
-runs under `brew test` to verify install.
+Pushes `Casks/shellboto.rb` to the tap repo each release. The
+post-install step strips the macOS quarantine bit because the
+binaries aren't signed/notarized.
+
+This replaced the old `brews:` (Formula) block: goreleaser
+hard-deprecated `brews` in v2.16, and `goreleaser check` exits 2
+whenever a deprecated property is present, which fails CI.
 
 If `HOMEBREW_TAP_GITHUB_TOKEN` isn't set, goreleaser warns +
 skips this step; rest of the release completes.
@@ -198,8 +208,6 @@ building.
 - `.goreleaser.yaml`
 - `packaging/postinstall.sh`
 - `packaging/preremove.sh`
-- `packaging/homebrew/shellboto.rb` (reference / scaffold;
-  released formula is built by goreleaser)
 
 ## Read next
 

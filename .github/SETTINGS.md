@@ -122,7 +122,7 @@ appear. Then continue below.
 - [ ] `HOMEBREW_TAP_GITHUB_TOKEN` *(optional, add when ready to
       publish Homebrew)*:
   - Use your existing `amiwrpremium/homebrew-tap` repo (a single
-    tap can host every formula across all your projects). If you
+    tap can host every cask/formula across all your projects). If you
     don't have one yet, create an empty public repo with that
     name; goreleaser populates it on first release.
   - Generate a fine-grained PAT scoped to **only that one repo**,

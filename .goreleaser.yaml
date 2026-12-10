@@ -7,7 +7,7 @@
 #   - .deb + .rpm for linux amd64+arm64 via built-in nfpm
 #   - checksums.txt (SHA-256)
 #   - SBOM (CycloneDX) per archive
-#   - Homebrew formula pushed to the tap repo (gated on HOMEBREW_TAP_GITHUB_TOKEN)
+#   - Homebrew cask pushed to the tap repo (needs HOMEBREW_TAP_GITHUB_TOKEN)
 #   - GitHub release with Conventional-Commit-grouped notes
 #
 # Local smoke: `make release-snapshot` runs `goreleaser release --snapshot --clean`.
@@ -112,32 +112,43 @@ checksum:
 sboms:
   - artifacts: archive
 
-# Homebrew tap publication. Skipped automatically when
-# HOMEBREW_TAP_GITHUB_TOKEN is not set (see release.yml conditional).
-brews:
+# Homebrew tap publication: a Cask pushed to Casks/ in
+# amiwrpremium/homebrew-tap. Needs the HOMEBREW_TAP_GITHUB_TOKEN repo
+# secret (PAT with Contents: write on the tap repo).
+#
+# Replaces the old `brews:` (Formula) block, which goreleaser
+# deprecated in v2.10 and hard-deprecated in v2.16 (`goreleaser check`
+# exits 2 on deprecated properties). See
+# https://goreleaser.com/deprecations#brews
+homebrew_casks:
   - name: shellboto
+    binaries: [shellboto]
     repository:
       owner: amiwrpremium
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    directory: Formula
     homepage: https://github.com/amiwrpremium/shellboto
     description: "Telegram bot that gives whitelisted users a live bash shell on the VPS"
-    license: MIT
     commit_author:
       name: goreleaserbot
       email: goreleaser@shellboto.dev
-    test: |
-      assert_match "shellboto", shell_output("#{bin}/shellboto -version")
+    # The binaries are not signed/notarized: strip the quarantine bit on
+    # macOS so Gatekeeper doesn't refuse to run them.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/shellboto"]
+          end
     caveats: |
       shellboto uses Linux-only syscalls (Credential{Uid}, TIOCGPGRP, flock).
       It builds on macOS but the non-root-shell isolation and the instance
-      lock rely on Linux semantics. Supported target is Linux (linuxbrew).
+      lock rely on Linux semantics. Supported target is Linux.
 
       After install:
         sudo install -d -m 0700 /etc/shellboto
-        sudo cp #{opt_prefix}/deploy/env.example         /etc/shellboto/env
-        sudo cp #{opt_prefix}/deploy/config.example.toml /etc/shellboto/config.toml
+        sudo cp "$(brew --caskroom)"/shellboto/*/deploy/env.example         /etc/shellboto/env
+        sudo cp "$(brew --caskroom)"/shellboto/*/deploy/config.example.toml /etc/shellboto/config.toml
         # Edit both, then:
         shellboto doctor
 

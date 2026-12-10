@@ -4,10 +4,6 @@ Packaging assets consumed by [goreleaser] at release time:
 
 - `postinstall.sh` / `preremove.sh` — lifecycle scripts for `.deb` /
   `.rpm`, wired via `.goreleaser.yaml`'s `nfpms.scripts` block.
-- `homebrew/shellboto.rb` — reference formula. The actual tap copy is
-  pushed automatically by goreleaser on each release (see the `brews:`
-  block in `.goreleaser.yaml`). Keep this file in sync as
-  documentation; goreleaser rewrites the tap-side copy verbatim.
 
 [goreleaser]: https://goreleaser.com/
 
@@ -68,14 +64,16 @@ files are ready to drop into whichever you choose.
 
 ## Homebrew tap
 
-The `brews:` block in `.goreleaser.yaml` pushes `shellboto.rb` to
-`amiwrpremium/homebrew-tap` on each release, **if** the
-`HOMEBREW_TAP_GITHUB_TOKEN` repo secret is set with `repo` scope on
-the tap repo. Without the secret, the rest of the release still
+The `homebrew_casks:` block in `.goreleaser.yaml` pushes
+`Casks/shellboto.rb` to `amiwrpremium/homebrew-tap` on each release,
+**if** the `HOMEBREW_TAP_GITHUB_TOKEN` repo secret is set with
+`repo` scope on the tap repo. Without the secret, the rest of the release still
 completes; only the tap push is skipped.
 
-shellboto is Linux-first; the formula builds on macOS but runtime
+shellboto is Linux-first; the cask installs on macOS but runtime
 features that depend on Linux-specific syscalls (non-root shell
 isolation via `Credential{Uid}`, the TIOCGPGRP foreground-process
 signal, flock on the instance lock) aren't portable. Use under
-**linuxbrew** for a functional install; macOS is build-only.
+**Homebrew on Linux** for a functional install; on macOS only the
+CLI subcommands are useful. See
+[docs/packaging/homebrew.md](../docs/packaging/homebrew.md).

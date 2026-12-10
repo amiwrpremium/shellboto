@@ -9,9 +9,9 @@ You're on Go 1.25 or older. Install 1.26+:
 
 ```bash
 # https://go.dev/doc/install
-wget https://go.dev/dl/go1.26.2.linux-amd64.tar.gz
+wget https://go.dev/dl/go1.27.5.linux-amd64.tar.gz
 sudo rm -rf /usr/local/go
-sudo tar -C /usr/local -xzf go1.26.2.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf go1.27.5.linux-amd64.tar.gz
 export PATH="/usr/local/go/bin:$PATH"
 ```
 
