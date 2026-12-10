@@ -415,6 +415,51 @@ func TestDBInfo(t *testing.T) {
 	}
 }
 
+// TestDBInfo_AuditRange covers the oldest/newest lines, which were
+// silently dropped when the query aggregated with MIN/MAX (the driver
+// returns untyped TEXT for aggregates, which can't scan into
+// time.Time).
+func TestDBInfo_AuditRange(t *testing.T) {
+	dir := t.TempDir()
+	configPath := writeValidConfig(t, dir)
+
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	gormDB, err := db.Open(cfg.DBPath)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	auditRepo := repo.NewAuditRepo(gormDB, nil, zap.NewNop(), repo.OutputAlways, 0)
+	uid := int64(42)
+	for i := 0; i < 2; i++ {
+		if _, err := auditRepo.Log(context.Background(), repo.Event{UserID: &uid, Kind: dbm.KindStartup}); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	_ = db.Close(gormDB)
+
+	stdout := redirectStdout(t)
+	defer stdout.restore()
+
+	if code := cmdDBInfo([]string{"-config", configPath}); code != exitOK {
+		t.Fatalf("db info returned %d", code)
+	}
+	out := stdout.read()
+	for _, label := range []string{"audit_events.oldest", "audit_events.newest"} {
+		var value string
+		for _, l := range strings.Split(out, "\n") {
+			if f := strings.Fields(l); len(f) == 2 && f[0] == label {
+				value = f[1]
+			}
+		}
+		if _, err := time.Parse(time.RFC3339, value); err != nil {
+			t.Fatalf("expected %q line with an RFC3339 timestamp (%v) in output:\n%s", label, err, out)
+		}
+	}
+}
+
 func TestDBBackup(t *testing.T) {
 	dir := t.TempDir()
 	configPath := writeValidConfig(t, dir)

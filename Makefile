@@ -12,7 +12,8 @@
 #   make hooks-install      → wire lefthook into .git/hooks
 #   make hooks-uninstall    → remove lefthook Git hooks
 #   make release-snapshot   → local goreleaser dry-run (no publish)
-#   make release-check      → lint + test + vet + vuln + goreleaser check
+#   make release-check      → lint + test + vet + vuln + smoke + goreleaser check
+#   make smoke              → CGO_ENABLED=0 build, smoke-tested against a temp DB
 #   make tarball            → project tarball at ../shellboto.tar.gz
 #   make clean              → rm bin/ dist/
 
@@ -30,7 +31,7 @@ LDFLAGS := -X main.version=$(VERSION) \
 BIN     := bin/shellboto
 STRIPPED := bin/shellboto-stripped
 
-.PHONY: all build build-stripped test fmt lint vet vuln version tarball clean help help-cli install uninstall rollback test-deploy hooks-install hooks-uninstall release-snapshot release-check
+.PHONY: all build build-stripped test fmt lint vet vuln version tarball clean help help-cli install uninstall rollback test-deploy hooks-install hooks-uninstall release-snapshot release-check smoke
 
 all: build
 
@@ -92,11 +93,17 @@ release-snapshot: ## Local goreleaser dry-run; artifacts in dist/
 	@command -v goreleaser >/dev/null 2>&1 || go install github.com/goreleaser/goreleaser/v2@latest
 	goreleaser release --snapshot --clean
 
-release-check: ## Pre-release sanity gate (lint + test + vet + vuln + goreleaser check)
+smoke: ## CGO_ENABLED=0 build (as releases), then open/backup/vacuum a temp DB with it
+	@mkdir -p bin
+	CGO_ENABLED=0 go build -ldflags "-s -w $(LDFLAGS)" -o bin/shellboto-nocgo ./cmd/shellboto
+	scripts/smoke-db.sh bin/shellboto-nocgo
+
+release-check: ## Pre-release sanity gate (lint + test + vet + vuln + smoke + goreleaser check)
 	$(MAKE) lint
 	$(MAKE) test
 	$(MAKE) vet
 	$(MAKE) vuln
+	$(MAKE) smoke
 	@command -v goreleaser >/dev/null 2>&1 || go install github.com/goreleaser/goreleaser/v2@latest
 	goreleaser check
 

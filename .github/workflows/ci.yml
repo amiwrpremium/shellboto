@@ -73,6 +73,14 @@ jobs:
           go-version: ${{ matrix.go }}
           cache: true
       - run: go test -count=1 -timeout 60s ./...
+      # Release binaries are built with CGO_ENABLED=0 (.goreleaser.yaml),
+      # but the runner has a C toolchain, so the step above runs with cgo.
+      # Run the suite again without it so a cgo-only dependency (e.g. a
+      # SQLite driver that compiles to a stub without cgo) fails here.
+      - name: go test (CGO_ENABLED=0, as release builds)
+        env:
+          CGO_ENABLED: "0"
+        run: go test -count=1 -timeout 60s ./...
 
   vet:
     name: vet
@@ -109,6 +117,7 @@ jobs:
             packaging/postinstall.sh
             packaging/preremove.sh
             scripts/commit-msg-check.sh
+            scripts/smoke-db.sh
             scripts/install-dev-tools.sh
             deploy/init/openrc/shellboto
             deploy/init/runit/shellboto/run
@@ -162,9 +171,19 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: goreleaser/goreleaser-action@v7
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           # Pinned (not `latest`) so a new goreleaser release can't turn
           # this check red overnight; keep in sync with release.yml.
           version: v2.20.6
           args: check
+      # Build the linux binary exactly as a release would, then drive
+      # it through the DB-touching CLI paths. Catches a release binary
+      # that compiles but can't open its database.
+      - name: goreleaser build (snapshot, this runner's target)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          args: build --snapshot --clean --single-target --id shellboto --output dist/shellboto-smoke
+      - name: smoke-test release binary against a fresh DB
+        run: scripts/smoke-db.sh dist/shellboto-smoke

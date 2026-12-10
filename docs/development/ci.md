@@ -17,14 +17,14 @@ Five workflows under `.github/workflows/`.
 | Job | Run |
 |-----|-----|
 | `lint` | gofmt diff, goimports diff, golangci-lint v2.16.0 (goinstall) |
-| `test (go 1.26)` | `go test ./...` with Go 1.26 (`GOTOOLCHAIN=local`, so the go.mod `toolchain` pin doesn't silently upgrade it) |
-| `test (go stable)` | `go test ./...` with latest stable |
+| `test (go 1.26)` | `go test ./...` with Go 1.26 (`GOTOOLCHAIN=local`, so the go.mod `toolchain` pin doesn't silently upgrade it), then again with `CGO_ENABLED=0` |
+| `test (go stable)` | `go test ./...` with latest stable, then again with `CGO_ENABLED=0` |
 | `vet` | `go vet ./...` |
 | `vuln` | `govulncheck ./...` |
 | `shellcheck` | `ludeeus/action-shellcheck@master` — scans `deploy/`, `packaging/`, `scripts/`, init scripts |
 | `gitleaks` | full-repo scan with our `.gitleaks.toml` |
 | `commit-lint` (PR only) | Validates every PR commit via `scripts/commit-msg-check.sh` |
-| `goreleaser-check` | `goreleaser check` on `.goreleaser.yaml` (goreleaser pinned, same version as `release.yml`) |
+| `goreleaser-check` | `goreleaser check` on `.goreleaser.yaml` (goreleaser pinned, same version as `release.yml`), then `goreleaser build --snapshot --single-target` and `scripts/smoke-db.sh` against the result |
 
 ### Status check names
 
@@ -41,6 +41,15 @@ the GitHub-side names:
 - `ci/commit-lint`
 - `ci/goreleaser-check`
 - `codeql/analyze (go)`
+
+### Why the `CGO_ENABLED=0` steps exist
+
+Releases build with `CGO_ENABLED=0`, but the runners have a C
+toolchain, so a plain `go test` runs with cgo. v0.1.0–v0.1.3 used
+`mattn/go-sqlite3`, which compiles to a stub without cgo: tests were
+green while every released binary failed at `db.Open`. The second
+test pass and the release-binary smoke test both fail on that class
+of bug.
 
 ## `release.yml`
 

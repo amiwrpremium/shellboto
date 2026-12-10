@@ -35,6 +35,19 @@ func newTestRepo(t *testing.T) (*AuditRepo, *UserRepo, *gorm.DB) {
 
 Use it. Don't write your own.
 
+## Without cgo
+
+Release binaries are built with `CGO_ENABLED=0`, so the suite must
+pass that way too (CI runs it both ways):
+
+```bash
+CGO_ENABLED=0 go test ./...
+```
+
+A dependency that needs cgo usually still compiles without it, then
+fails at runtime. This is how v0.1.0–v0.1.3 shipped a SQLite driver
+that couldn't open a DB.
+
 ## Shell pty tests
 
 `internal/shell/shell_test.go` forks real bash processes:
