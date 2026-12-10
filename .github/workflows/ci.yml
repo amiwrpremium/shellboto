@@ -44,11 +44,13 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.11.4
-          # Build from source so the binary compiles with the runner's
-          # Go toolchain (≥ 1.26). The prebuilt v2.x binaries on the
-          # release page are still built with go1.24, which refuses to
-          # load a config that targets a newer Go version.
+          # Must understand the export data of the go.mod toolchain
+          # (go1.27.x): v2.11.x fails typecheck with "export data
+          # version 5 is greater than maximum supported version 2".
+          version: v2.16.0
+          # Build from source so the binary compiles with the go.mod
+          # toolchain. Prebuilt binaries can lag behind the Go release
+          # and refuse to load a config that targets a newer Go.
           install-mode: goinstall
           args: --timeout=3m
 
@@ -59,6 +61,11 @@ jobs:
       fail-fast: false
       matrix:
         go: ["1.26", "stable"]
+    env:
+      # go.mod's `toolchain` line names a newer Go than 1.26; without
+      # this, GOTOOLCHAIN=auto would silently switch the "1.26" leg to
+      # that toolchain and we'd never actually test the minimum.
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -114,7 +121,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
@@ -157,5 +164,7 @@ jobs:
           cache: true
       - uses: goreleaser/goreleaser-action@v7
         with:
-          version: latest
+          # Pinned (not `latest`) so a new goreleaser release can't turn
+          # this check red overnight; keep in sync with release.yml.
+          version: v2.20.6
           args: check

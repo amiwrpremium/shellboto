@@ -24,7 +24,7 @@ merge a PR.
      `darwin/{amd64,arm64}`).
    - Archives (tar.gz).
    - `.deb` + `.rpm` via nfpm.
-   - Homebrew formula (pushed to the tap if
+   - Homebrew cask (pushed to the tap if
      `HOMEBREW_TAP_GITHUB_TOKEN` is set).
    - `checksums.txt`.
    - CycloneDX SBOMs per archive.
@@ -127,7 +127,7 @@ Takes ~1–2 minutes.
 
 - Binaries on GitHub Releases page.
 - `.deb` + `.rpm` in assets.
-- Homebrew formula (if tap token set) committed to
+- Homebrew cask (if tap token set) committed to
   `amiwrpremium/homebrew-tap`.
 - CHANGELOG.md on master has the new section.
 - `.release-please-manifest.json` updated to the new version.
@@ -172,10 +172,10 @@ the token with that scope.
 fine-grained PAT scoped to the tap repo with Contents: Write,
 paste into the shellboto repo's secret.
 
-### The Homebrew formula pushed but `brew install` fails
+### The Homebrew cask pushed but `brew install` fails
 
 Goreleaser uses a static template; the `url` + `sha256` in the
-pushed formula are filled in at release time. If those don't
+pushed cask are filled in at release time. If those don't
 match the published archive (e.g. if you manually re-uploaded
 artifacts), `brew install` checksum fails. Re-cut the release.
 

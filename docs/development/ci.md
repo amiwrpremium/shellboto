@@ -16,15 +16,15 @@ Five workflows under `.github/workflows/`.
 
 | Job | Run |
 |-----|-----|
-| `lint` | gofmt diff, goimports diff, golangci-lint v2.11.4 (goinstall) |
-| `test (go 1.26)` | `go test ./...` with Go 1.26 |
+| `lint` | gofmt diff, goimports diff, golangci-lint v2.16.0 (goinstall) |
+| `test (go 1.26)` | `go test ./...` with Go 1.26 (`GOTOOLCHAIN=local`, so the go.mod `toolchain` pin doesn't silently upgrade it) |
 | `test (go stable)` | `go test ./...` with latest stable |
 | `vet` | `go vet ./...` |
 | `vuln` | `govulncheck ./...` |
 | `shellcheck` | `ludeeus/action-shellcheck@master` — scans `deploy/`, `packaging/`, `scripts/`, init scripts |
 | `gitleaks` | full-repo scan with our `.gitleaks.toml` |
 | `commit-lint` (PR only) | Validates every PR commit via `scripts/commit-msg-check.sh` |
-| `goreleaser-check` | `goreleaser check` on `.goreleaser.yaml` |
+| `goreleaser-check` | `goreleaser check` on `.goreleaser.yaml` (goreleaser pinned, same version as `release.yml`) |
 
 ### Status check names
 
@@ -49,12 +49,12 @@ Fires on `push` of any tag matching `v*`.
 Single job: `goreleaser`:
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v6
   with: { fetch-depth: 0 }
-- uses: actions/setup-go@v5
+- uses: actions/setup-go@v6
   with: { go-version-file: go.mod, cache: true }
 - uses: goreleaser/goreleaser-action@v7
-  with: { version: latest, args: "release --clean" }
+  with: { version: v2.20.6, args: "release --clean" }
   env:
     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
@@ -63,8 +63,13 @@ Single job: `goreleaser`:
 goreleaser does the rest — see
 [../packaging/goreleaser.md](../packaging/goreleaser.md).
 
+The goreleaser version is pinned (not `latest`) in both `release.yml`
+and the `goreleaser check` job in `ci.yml`; bump both together. A
+floating `latest` let goreleaser v2.16's `brews` hard-deprecation turn
+`goreleaser check` red on every PR without any repo change.
+
 If `HOMEBREW_TAP_GITHUB_TOKEN` is unset, goreleaser logs a warning
-and skips the brew push. Rest of the release still completes.
+and skips the Homebrew cask push. Rest of the release still completes.
 
 ## `codeql.yml`
 
@@ -85,10 +90,10 @@ automatically.
 ## `release-please.yml`
 
 Fires on every push to master. Runs
-`googleapis/release-please-action@v4`:
+`googleapis/release-please-action@v5`:
 
 ```yaml
-- uses: googleapis/release-please-action@v4
+- uses: googleapis/release-please-action@v5
   with:
     config-file: release-please-config.json
     manifest-file: .release-please-manifest.json

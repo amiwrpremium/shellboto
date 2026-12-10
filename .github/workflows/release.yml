@@ -41,7 +41,8 @@ jobs:
       - name: goreleaser release
         uses: goreleaser/goreleaser-action@v7
         with:
-          version: latest
+          # Pinned; keep in sync with the `goreleaser check` job in ci.yml.
+          version: v2.20.6
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

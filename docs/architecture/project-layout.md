@@ -48,7 +48,6 @@ shellboto/
 ├── packaging/
 │   ├── postinstall.sh       # nfpm .deb/.rpm post-install
 │   ├── preremove.sh         # nfpm .deb/.rpm pre-remove
-│   ├── homebrew/shellboto.rb # Homebrew formula scaffold
 │   └── README.md
 ├── scripts/
 │   ├── install-dev-tools.sh # bootstrap dev tooling (lefthook etc.)
@@ -173,9 +172,10 @@ Consumed by goreleaser at release time:
 - `preremove.sh` — stops and disables the service cleanly before
   package removal. Preserves `/etc/shellboto` and
   `/var/lib/shellboto`.
-- `homebrew/shellboto.rb` — formula scaffolding. The real `url` +
-  `sha256` are filled in by goreleaser per release before the push
-  to the tap repo.
+
+The Homebrew cask is generated entirely by goreleaser from the
+`homebrew_casks:` block in `.goreleaser.yaml`; there's no scaffold
+file in the repo.
 
 ## `scripts/`
 

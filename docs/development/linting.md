@@ -123,12 +123,12 @@ GitHub Actions uses `golangci/golangci-lint-action@v9` with
 - name: golangci-lint
   uses: golangci/golangci-lint-action@v9
   with:
-    version: v2.11.4
+    version: v2.16.0
     install-mode: goinstall
     args: --timeout=3m
 ```
 
-`goinstall` mode compiles the binary under the runner's Go 1.26,
+`goinstall` mode compiles the binary under the go.mod toolchain,
 which is required because the prebuilt v2.x binaries on the
 release page are Go-1.24-built and refuse to load configs that
 target Go 1.26 or later.

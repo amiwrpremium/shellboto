@@ -2,7 +2,8 @@
 
 ## Language and runtime
 
-- **Go 1.26.** `go.mod` pins `go 1.26.0` with `toolchain go1.26.2`.
+- **Go 1.26+.** `go.mod` declares `go 1.26.0` (the minimum) and pins
+  `toolchain go1.27.5`, which CI, the vuln scan and releases build with.
 - **Pure Go; CGO disabled.** `.goreleaser.yaml` sets
   `CGO_ENABLED=0` for every build target. SQLite uses
   `modernc.org/sqlite` (a CGO-free transpiled port), not
@@ -22,7 +23,7 @@
   `release-snapshot`, `release-check`, plus `install`, `uninstall`,
   `rollback` shims.
 - **goreleaser.** Cross-platform builds, .deb/.rpm (via embedded
-  nfpm), Homebrew tap formula, CycloneDX SBOMs via syft, checksums,
+  nfpm), Homebrew tap cask, CycloneDX SBOMs via syft, checksums,
   GitHub release notes grouped by Conventional Commit type.
 - **goinstall fallback for CI.** `.github/workflows/ci.yml` uses
   `install-mode: goinstall` to compile golangci-lint under the
