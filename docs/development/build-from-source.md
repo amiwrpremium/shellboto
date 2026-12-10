@@ -54,7 +54,8 @@ Used internally by goreleaser for release artifacts.
 | `hooks-install` | Wire lefthook into `.git/hooks` |
 | `hooks-uninstall` | Remove lefthook hooks |
 | `release-snapshot` | `goreleaser release --snapshot --clean` (no publish) |
-| `release-check` | `lint + test + vet + vuln + goreleaser check` |
+| `release-check` | `lint + test + vet + vuln + smoke + goreleaser check` |
+| `smoke` | `CGO_ENABLED=0` build, then `scripts/smoke-db.sh` drives it against a temp DB |
 | `test-deploy` | Run `deploy/lib_test.sh` |
 | `install` | `sudo ./deploy/install.sh` |
 | `uninstall` | `sudo ./deploy/uninstall.sh` |
@@ -141,7 +142,7 @@ Takes 1–2 minutes.
 make release-check
 ```
 
-Runs: `lint`, `test`, `vet`, `vuln`, `goreleaser check`. If any
+Runs: `lint`, `test`, `vet`, `vuln`, `smoke`, `goreleaser check`. If any
 fails, you're not shipping.
 
 CI runs the same checks on every PR.
@@ -155,7 +156,19 @@ The project is pure-Go. Do not introduce CGO dependencies:
 - Binary no longer self-contained.
 
 The one C lib we'd want (SQLite) is replaced with
-`modernc.org/sqlite` — pure Go.
+`modernc.org/sqlite` — pure Go — via the `github.com/glebarez/sqlite`
+GORM driver. Don't swap in `gorm.io/driver/sqlite`: it wraps
+`mattn/go-sqlite3`, which still *compiles* with `CGO_ENABLED=0` but
+fails every DB open at runtime.
+
+Because "it compiles" proves nothing here, CI runs the tests with
+`CGO_ENABLED=0` too, and smoke-tests the goreleaser-built binary
+against a fresh DB. To do the same locally:
+
+```bash
+CGO_ENABLED=0 go test ./...
+make smoke    # CGO_ENABLED=0 build + scripts/smoke-db.sh
+```
 
 If you feel you need a CGO dep, open an issue first.
 

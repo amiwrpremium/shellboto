@@ -125,15 +125,23 @@ func cmdDBInfo(args []string) int {
 			fmt.Fprintf(w, "rows(%s)\t%d\n", table, n)
 		}
 	}
-	// Oldest / newest audit row.
-	var oldest, newest time.Time
-	_ = gormDB.Raw("SELECT COALESCE(MIN(ts), '') FROM audit_events").Scan(&oldest).Error
-	_ = gormDB.Raw("SELECT COALESCE(MAX(ts), '') FROM audit_events").Scan(&newest).Error
-	if !oldest.IsZero() {
-		fmt.Fprintf(w, "audit_events.oldest\t%s\n", oldest.UTC().Format(time.RFC3339))
-	}
-	if !newest.IsZero() {
-		fmt.Fprintf(w, "audit_events.newest\t%s\n", newest.UTC().Format(time.RFC3339))
+	// Oldest / newest audit row. Select the `ts` column itself rather
+	// than MIN(ts)/MAX(ts): an aggregate result carries no declared
+	// column type, so the driver hands back the raw TEXT and it can't
+	// be scanned into a time.Time. The bare column keeps its DATETIME
+	// type and is parsed by the driver; the ts index keeps it cheap.
+	for _, q := range []struct{ label, order string }{
+		{"oldest", "ASC"},
+		{"newest", "DESC"},
+	} {
+		var ts time.Time
+		err := gormDB.Raw("SELECT ts FROM audit_events ORDER BY ts " + q.order + " LIMIT 1").Scan(&ts).Error
+		switch {
+		case err != nil:
+			fmt.Fprintf(w, "audit_events.%s\terror: %v\n", q.label, err)
+		case !ts.IsZero():
+			fmt.Fprintf(w, "audit_events.%s\t%s\n", q.label, ts.UTC().Format(time.RFC3339))
+		}
 	}
 	// Pragmas.
 	for _, p := range []string{"page_count", "page_size", "freelist_count", "journal_mode"} {
