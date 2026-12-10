@@ -104,9 +104,7 @@ Use SSH when you need full TTY (`vim`, `top`), port forwards, X11, or `scp` of g
 
 Everyone: `plain text`, `/cancel`, `/kill`, `/status`, `/reset`, `/auditme`, `/start`, `/help`.
 
-Admin+ only: `/users`, `/adduser <id> [user|admin]`, `/deluser <id>`, `/audit [N]`, `/audit_out <id>`.
-
-Superadmin only: `/role <id> <user|admin>`.
+Admin+ only: `/users`, `/adduser`, `/deluser <id>`, `/promote`, `/demote`, `/get <path>`, `/audit [N]`, `/audit_out <id>`, `/audit_verify`.
 
 ## Build
 
@@ -251,7 +249,7 @@ history.
 
 1. Make sure `SHELLBOTO_SUPERADMIN_ID` in `/etc/shellboto/env` is your Telegram user ID. Restart the service — the superadmin row is seeded automatically.
 2. Message the bot from that account to confirm it responds.
-3. Use `/adduser <telegram_id>` to onboard additional users. They'll be `role=user` by default. To promote someone to admin, use `/role <telegram_id> admin` (superadmin only).
+3. Use `/adduser <telegram_id>` to onboard additional users. They're always added as `role=user`. To make someone an admin, send `/promote` and pick them from the list (any admin+ can promote).
 
 ### Finding a Telegram user ID
 

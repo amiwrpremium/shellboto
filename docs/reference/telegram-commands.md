@@ -23,13 +23,12 @@ only `[a-z0-9_]` (Telegram's rule), hence `/audit_out` and
 | file attachment | user+ | (caption = dest path) | Upload file to VPS | no |
 | `/users` | admin+ | — | Open inline users browser | no |
 | `/adduser <id>` | admin+ | target Telegram ID | Wizard: validate + name + confirm | no |
-| `/adduser <id> admin` | superadmin | target + role | Same wizard, promote to admin at end | no |
 | `/deluser <id>` | admin+* | target | Confirm → soft-delete | no |
 | `/audit [N]` | admin+ | optional count (default 20) | Recent audit events, all users | no |
 | `/audit_out <event_id>` | admin+ | audit row id | Fetch + send captured output | no |
 | `/audit_verify` | admin+ | — | Walk hash chain, reply ✅/❌ | no |
 | `/promote` | admin+ | — | Pick a `role=user` to promote to admin | no |
-| `/demote` | admin+\*\* | — | Pick an admin to demote to user | no |
+| `/demote` | admin+\*\* | — | Pick an admin to demote to user (cascades to admins they promoted) | no |
 
 \*Admin can `/deluser` only `role=user` targets. Superadmin can
 delete any non-superadmin.

@@ -8,8 +8,8 @@ superadmin (you) and user (everyone else).
 | Role | How you get it | How many |
 |------|----------------|----------|
 | `superadmin` | `SHELLBOTO_SUPERADMIN_ID` env var + restart | Exactly 1 |
-| `admin` | `/role <id> admin` by superadmin, or `/adduser … admin` by superadmin | 0+ |
-| `user` | `/adduser <id>` default | 0+ |
+| `admin` | `/promote` (or the users browser's Promote button) by any admin+ | 0+ |
+| `user` | `/adduser` (always creates `role=user`) | 0+ |
 
 ## Capability matrix
 
@@ -20,27 +20,25 @@ superadmin (you) and user (everyone else).
 |--------|:----:|:-----:|:----------:|
 | Send shell commands | ✅ | ✅ | ✅ |
 | `/cancel`, `/kill`, `/reset`, `/status` | ✅ | ✅ | ✅ |
-| `/get <path>` (download file) | ✅ | ✅ | ✅ |
+| `/get <path>` (download file) | ❌ | ✅ | ✅ |
 | Upload file (attachment) | ✅ | ✅ | ✅ |
 | `/auditme` (own audit history) | ✅ | ✅ | ✅ |
 | `/help`, `/start` | ✅ | ✅ | ✅ |
 | `/users` (list whitelist) | ❌ | ✅ | ✅ |
-| `/adduser <id> [user]` | ❌ | ✅ | ✅ |
-| `/adduser <id> admin` | ❌ | ❌ | ✅ |
+| `/adduser` (adds a `role=user`) | ❌ | ✅ | ✅ |
 | `/deluser <id>` (users only) | ❌ | ✅ | ✅ |
 | `/deluser <id>` (admins) | ❌ | ❌ | ✅ |
 | `/audit [N]` (everyone's audit) | ❌ | ✅ | ✅ |
 | `/audit_out <id>` (fetch output) | ❌ | ✅ | ✅ |
 | `/audit_verify` (run chain walker) | ❌ | ✅ | ✅ |
-| `/role <id> admin` (promote user) | ❌ | ❌* | ✅ |
-| `/role <id> user` (demote admin) | ❌ | ❌** | ✅ |
+| `/promote` (user → admin) | ❌ | ✅ | ✅ |
+| `/demote` (admin → user) | ❌ | ✅* | ✅ |
 
-\* *Admins cannot promote other users directly. Only superadmin promotes.*
-\** *Admins can demote only admins they themselves promoted (promoted_by tracking). Superadmin can demote any admin.*
+\* *Admins can demote only admins they themselves promoted (promoted_by tracking). Superadmin can demote any admin.*
 
 ## Defaults
 
-- New `/adduser <id>` → `role=user`.
+- `/adduser` always creates `role=user`; `/promote` afterwards if needed.
 - Shell for role=user runs as `user_shell_user` if that config key
   is set; otherwise root (with a startup warning). See
   [non-root-shells.md](non-root-shells.md).
@@ -62,22 +60,27 @@ Controls whether `/deluser` (and similar lifecycle ops) is allowed.
 
 ### `CanPromote(actor, target)`
 
-Controls `/role <id> admin` + the `✅ Promote` button in the
-user-management flow.
+Controls the `/promote` candidate list and the `⬆ Promote` button in
+the `/users` browser.
 
 - Actor must be admin+.
 - Target must be `role=user` and active (`disabled_at IS NULL`).
 
-In practice only superadmin exercises this, because the UI for
-admin-level promotion is hidden; the RBAC enforcement is there in
-case a bug or future feature tries to call it.
+So any admin can promote. The new admin's `promoted_by` is set to
+the promoter, which is what limits who can later demote them.
 
 ### `CanDemote(actor, target)`
+
+Controls the `/demote` candidate list and the `⬇ Demote` button.
 
 - Target must be `role=admin` and active.
 - Superadmin → may demote any active admin.
 - Admin → may demote **only admins they themselves promoted**
   (checks `users.promoted_by == actor.telegram_id`).
+
+Demotion cascades: every admin the target promoted (directly or
+further down the `promoted_by` chain) is demoted to `role=user` in
+the same step.
 
 The second rule is why every promotion is recorded with a
 `promoted_by` column — it's not decorative.
@@ -92,8 +95,8 @@ role = admin
 promoted_by = alice.telegram_id
 ```
 
-Alice can later `/role bob user` (demotes). Admin Charlie cannot
-demote Bob, because Charlie didn't promote him. Only Alice or
+Alice can later demote Bob (`/demote` → pick Bob). Admin Charlie
+cannot demote Bob, because Charlie didn't promote him. Only Alice or
 superadmin can.
 
 This is visible in `shellboto users tree` (ASCII tree rendering of

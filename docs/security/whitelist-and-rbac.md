@@ -67,7 +67,7 @@ Three roles:
 
 - **superadmin** — one per deployment. Seeded from
   `SHELLBOTO_SUPERADMIN_ID` at every startup.
-- **admin** — promoted by superadmin.
+- **admin** — promoted from `role=user` by any admin+.
 - **user** — default for new whitelist entries.
 
 The full capability matrix is in
@@ -75,9 +75,9 @@ The full capability matrix is in
 
 ### Promote
 
-`superadmin` uses `/role <id> admin` (or the Promote button in the
-users browser). The target must be `role=user`, active, and
-non-banned.
+Any admin+ sends `/promote` and picks the target (or taps Promote in
+the `/users` browser), then confirms. The target must be
+`role=user`, active, and non-banned.
 
 - DB: `UPDATE users SET role='admin', promoted_by=<actor_id>
        WHERE telegram_id=<target>`.
@@ -90,15 +90,20 @@ non-banned.
 
 ### Demote
 
-`/role <id> user` (or the Demote button).
+`/demote` and pick the admin (or the Demote button in the `/users`
+browser), then confirm.
 
 - Superadmin can demote any active admin.
 - Admin can demote **only admins they promoted** (via
   `promoted_by`).
+- Cascades: every admin the target promoted, down the
+  `promoted_by` chain, is demoted in the same step, so a demoted
+  admin's appointees can't keep root.
 - DB: `UPDATE users SET role='user', promoted_by=NULL
-       WHERE telegram_id=<target>`.
-- Audit: `kind=role_changed`, `detail='admin→user (by actor_id)'`.
-- Side effect: target's active pty shell is auto-closed. Next
+       WHERE telegram_id IN (<target + cascaded admins>)`.
+- Audit: one `kind=role_changed` row per demoted user
+  (`detail.cascaded` marks the cascaded ones).
+- Side effect: each demoted user's active pty shell is auto-closed. Next
   message spawns a new shell; if `user_shell_user` is configured,
   the new shell runs as that non-root account.
 - Notification: supernotify fan-out.

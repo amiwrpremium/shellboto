@@ -105,7 +105,7 @@ For the single-page cheat sheet, see
 - Tap a user → per-user action menu (Profile / Promote / Demote /
   Ban / ...).
 
-### `/adduser <id> [user|admin]`
+### `/adduser`
 
 - Starts the add-user wizard (multi-step flow).
 - First step: confirm the target ID resolves via Bot API
@@ -113,10 +113,9 @@ For the single-page cheat sheet, see
 - Second step: prompt for a friendly name (regex `^[A-Za-z ]+$`).
   Invalid name = auto-ban attempt.
 - Third step: inline Confirm / Cancel button.
-- On confirm: `userRepo.Add(...)`, audit `kind=user_added`,
-  supernotify the superadmin.
-- `admin` role argument ignored for admin callers; only superadmin
-  can create admins directly via adduser.
+- On confirm: `userRepo.Add(...)` with `role=user`, audit
+  `kind=user_added`, supernotify the superadmin.
+- There's no admin variant; use `/promote` afterwards.
 
 ### `/deluser <id>`
 
@@ -162,6 +161,8 @@ For the single-page cheat sheet, see
 - Lists admins as inline buttons; pick one, then confirm (`dm:`
   callbacks). Superadmin sees every admin; an admin sees only the
   admins they promoted.
+- Cascades: every admin the target promoted (down the
+  `promoted_by` chain) is demoted too.
 - Target's active pty shell is auto-closed.
 - Audit: `kind=role_changed`.
 - Supernotify fires.

@@ -153,10 +153,8 @@ If you're superadmin (you are after install):
 - `/audit_out <id>` — fetch the captured output for a single audit
   event (gzipped → decompressed → sent as text or `output.txt`).
 - `/audit_verify` — walk the hash chain, report any break.
-
-Superadmin-only:
-
-- `/role <telegram_id> admin|user` — promote or demote.
+- `/promote` / `/demote` — pick a user to make admin, or an admin
+  to make a user. Admins can demote only admins they promoted.
 
 ## File ops
 
