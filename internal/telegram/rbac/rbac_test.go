@@ -24,6 +24,10 @@ func TestCanActOnLifecycle(t *testing.T) {
 		{admin, user, true, "admin→user"},
 		{admin, otherAdmin, false, "admin→admin"},
 		{admin, super, false, "admin→super"},
+		// A caller demoted to user between the button render and the
+		// tap must not be able to remove / reinstate anyone.
+		{user, &models.User{TelegramID: 5, Role: models.RoleUser}, false, "user→user"},
+		{user, admin, false, "user→admin"},
 	}
 	for _, c := range cases {
 		if got := CanActOnLifecycle(c.caller, c.target); got != c.want {

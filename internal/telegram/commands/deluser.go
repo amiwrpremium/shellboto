@@ -54,6 +54,9 @@ func HandleDelUser(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.Update, *d
 			common.Reply(ctx, b, update.Message.Chat.ID, "delete failed: "+err.Error())
 			return
 		}
+		// Kill the removed user's shell (and any background jobs in its
+		// process group) like the /users remove button and BanUser do.
+		d.Shells.Reset(target)
 		uid := u.TelegramID
 		_, _ = d.Audit.Log(ctx, repo.Event{
 			UserID: &uid, Kind: dbm.KindUserRemoved,
