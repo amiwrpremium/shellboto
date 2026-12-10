@@ -43,6 +43,32 @@ func serveBytes(data []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }
 }
 
+// TestReceiveDownloadErrorDoesNotLeakToken: the file-download URL is
+// `/file/bot<TOKEN>/...`, and *url.Error quotes the full URL. The
+// error text ends up in the user's Telegram reply and the audit row,
+// so it must never contain the token.
+func TestReceiveDownloadErrorDoesNotLeakToken(t *testing.T) {
+	b := fakeTelegram(t, func(w http.ResponseWriter, _ *http.Request) {
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			t.Fatalf("no hijacker")
+		}
+		conn, _, err := hj.Hijack()
+		if err != nil {
+			t.Fatalf("hijack: %v", err)
+		}
+		_ = conn.Close() // client sees EOF → *url.Error
+	})
+	cwd := t.TempDir()
+	_, _, err := Receive(context.Background(), b, &models.Document{FileID: "fid", FileName: "a.bin"}, "", cwd, nil)
+	if err == nil {
+		t.Fatalf("expected a download error")
+	}
+	if strings.Contains(err.Error(), testToken) || strings.Contains(err.Error(), "AAH4testtoken") {
+		t.Fatalf("download error leaks bot token: %q", err.Error())
+	}
+}
+
 // TestReceiveAsRootWritesFile covers the in-process path used for
 // root (admin) shells.
 func TestReceiveAsRootWritesFile(t *testing.T) {

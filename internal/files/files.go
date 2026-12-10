@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -105,11 +106,11 @@ func Receive(ctx context.Context, b *bot.Bot, doc *models.Document, caption stri
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
-		return "", 0, err
+		return "", 0, scrubURLError(err, link)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", 0, err
+		return "", 0, scrubURLError(err, link)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -127,9 +128,24 @@ func Receive(ctx context.Context, b *bot.Bot, doc *models.Document, caption stri
 		n, err = writeAs(ctx, as, dest, resp.Body, maxDownloadBytes)
 	}
 	if err != nil {
-		return "", 0, err
+		return "", 0, scrubURLError(err, link)
 	}
 	return dest, n, nil
+}
+
+// scrubURLError strips the download URL from err. Telegram file links
+// embed the bot token (`/file/bot<TOKEN>/...`) and *url.Error quotes the
+// full URL in Error(), which would otherwise reach the user's chat reply
+// and the audit log.
+func scrubURLError(err error, link string) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = fmt.Errorf("download failed: %w", ue.Err)
+	}
+	if link != "" && strings.Contains(err.Error(), link) {
+		return errors.New(strings.ReplaceAll(err.Error(), link, "[file-url]"))
+	}
+	return err
 }
 
 // writeSelf writes src to dest with the bot's own privileges.

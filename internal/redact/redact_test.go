@@ -35,6 +35,16 @@ func TestRedactPasswordsAndTokens(t *testing.T) {
 			mustNotContain: `AKIAIOSFODNN7EXAMPLE`,
 		},
 		{
+			in:             `Get "https://api.telegram.org/file/bot123456789:AAH4testtokenTESTTOKENtesttoken12345/documents/file_1.bin": EOF`,
+			wantSubstr:     `/file/bot[REDACTED-TG-TOKEN]/documents/file_1.bin`,
+			mustNotContain: `AAH4testtokenTESTTOKENtesttoken12345`,
+		},
+		{
+			in:             `token 123456789:AAH4testtokenTESTTOKENtesttoken12345 leaked`,
+			wantSubstr:     `token [REDACTED-TG-TOKEN] leaked`,
+			mustNotContain: `123456789:AAH4`,
+		},
+		{
 			in:             `GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789`,
 			wantSubstr:     `[REDACTED`,
 			mustNotContain: `ghp_abcdefghijklmnopqrstuvwxyz0123456789`,

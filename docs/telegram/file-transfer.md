@@ -156,6 +156,9 @@ its original name. You can always `mv` it afterwards.
 - **Uploads are written as the shell user.** A role=user upload
   can only create or overwrite files that `user_shell_user` could
   write from its own shell.
+- **Download errors never carry the bot token.** The Bot API file
+  URL embeds it (`/file/bot<TOKEN>/…`); it is stripped before the
+  error reaches the chat reply or the audit row.
 - **`/get` on `/etc/shadow` for admin** — works. The root shell
   has read access; the bot doesn't add extra gates. If this is
   wrong for your ops posture, run role=user shells and use
