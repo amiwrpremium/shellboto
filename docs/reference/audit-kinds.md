@@ -18,7 +18,7 @@ Every value `audit_events.kind` can take. Source:
 | `user_added` | `/adduser` flow completed | no | **yes** |
 | `user_removed` | `/deluser` flow completed | no | **yes** |
 | `user_banned` | Auto-ban (escalation, strict-ASCII, manual ban) | no | **yes** |
-| `role_changed` | `/role` or UI promote/demote | no | **yes** |
+| `role_changed` | `/promote` / `/demote` (or the `/users` browser buttons) | no | **yes** |
 | `startup` | Bot process started | no | no |
 | `shutdown` | Bot process shutting down cleanly | no | no |
 

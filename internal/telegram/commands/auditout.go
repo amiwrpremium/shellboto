@@ -15,16 +15,16 @@ import (
 	"github.com/amiwrpremium/shellboto/internal/telegram/deps"
 )
 
-// HandleAuditOut: /audit-out <id> — admin+ fetches the gzipped output blob
+// HandleAuditOut: /audit_out <id> — admin+ fetches the gzipped output blob
 // for a command_run row.
 func HandleAuditOut(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.Update, *dbm.User) {
 	return func(ctx context.Context, b *bot.Bot, update *tgm.Update, u *dbm.User) {
 		if !RequireAdmin(ctx, b, update, u) {
 			return
 		}
-		parts := strings.Fields(TrimCmdArg(update.Message.Text, "/audit-out"))
+		parts := strings.Fields(common.CommandArgs(update.Message.Text))
 		if len(parts) != 1 {
-			common.Reply(ctx, b, update.Message.Chat.ID, "usage: /audit-out <audit_id>")
+			common.Reply(ctx, b, update.Message.Chat.ID, "usage: /audit_out <audit_id>")
 			return
 		}
 		id, err := strconv.ParseInt(parts[0], 10, 64)

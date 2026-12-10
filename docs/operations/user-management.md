@@ -21,13 +21,7 @@ Opens a wizard:
 
 Supernotify DMs the superadmin. Audit `kind=user_added`.
 
-To add as admin in one step (**superadmin only**):
-
-```
-/adduser <telegram_id> admin
-```
-
-Same flow; role=admin at end.
+There's no one-step "add as admin": add them, then `/promote`.
 
 ### Remove
 
@@ -47,19 +41,23 @@ non-superadmin.
 
 ### Promote / Demote
 
-Superadmin only:
-
 ```
-/role <telegram_id> admin     # user → admin
-/role <telegram_id> user      # admin → user
+/promote     # pick a role=user from the list → confirm → admin
+/demote      # pick an admin from the list → confirm → user
 ```
 
-Audit `kind=role_changed`. Target shell auto-closed so new privs
-kick in on next message.
+Both are admin+. The same actions are on the Promote / Demote
+buttons in the `/users` browser.
 
-Admins can demote only admins they promoted (via `promoted_by`).
-Expressed through the `/users` browser's Demote button, which
-does the RBAC check.
+- Any admin can promote any active `role=user`; the promoter is
+  recorded in `promoted_by`.
+- Superadmin can demote any admin. An admin sees, and can demote,
+  only admins they promoted.
+- Demotion cascades to every admin the target promoted, down the
+  `promoted_by` chain.
+
+Audit `kind=role_changed` per affected user. Target shells are
+auto-closed so the new privileges apply on the next message.
 
 ### List
 

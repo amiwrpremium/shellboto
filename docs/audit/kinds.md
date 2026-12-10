@@ -19,7 +19,7 @@ Source: `internal/db/models/audit.go` constants.
 | `user_added` | `/adduser` flow completed | — | `detail`: new role, name, added_by |
 | `user_removed` | `/deluser` flow completed | — | `detail`: target role at time of deletion |
 | `user_banned` | Auto-ban (escalation, strict-ASCII, or manual ban button) | — | `detail`: reason |
-| `role_changed` | `/role` or UI promote/demote | — | `detail`: "old → new (by <actor>)" |
+| `role_changed` | `/promote` / `/demote` (or the `/users` browser buttons); one row per user a cascaded demote affects | — | `detail`: "old → new (by <actor>)" |
 | `startup` | Bot process started | — | `detail`: git sha, version, config summary |
 | `shutdown` | Bot process shutting down cleanly | — | `detail`: graceful=true/false |
 

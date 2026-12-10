@@ -12,7 +12,7 @@ import (
 	"github.com/amiwrpremium/shellboto/internal/telegram/deps"
 )
 
-// HandleAuditVerify: /audit-verify — walks the audit hash chain and
+// HandleAuditVerify: /audit_verify — walks the audit hash chain and
 // reports the first tampered row (or "OK / N rows verified"). Admin+.
 // Detects row edits and row deletions. Does NOT prevent tampering; a
 // determined attacker with root + access to the seed can still forge a

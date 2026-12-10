@@ -118,15 +118,16 @@ In Telegram, from your (superadmin) account:
 /adduser <their_telegram_id>
 ```
 
-They're added as `role=user` by default. To make them an admin
-(can run `/adduser`, see everyone's audit log):
+They're added as `role=user`. To make them an admin (can run
+`/adduser`, see everyone's audit log), send:
 
 ```
-/role <their_telegram_id> admin
+/promote
 ```
 
-Superadmin only. See [../configuration/roles.md](../configuration/roles.md)
-for the full capability matrix.
+and pick them from the list, then confirm. See
+[../configuration/roles.md](../configuration/roles.md) for the full
+capability matrix.
 
 ## 9. Learn the rest
 

@@ -65,7 +65,7 @@ No. Exactly one, seeded from `SHELLBOTO_SUPERADMIN_ID`. Any other
 row found with `role=superadmin` at startup is automatically demoted
 to `admin`. Change the env var + restart to hand off.
 
-## Does `/audit-verify` mean the output wasn't tampered with?
+## Does `/audit_verify` mean the output wasn't tampered with?
 
 It means the hash chain of audit *metadata* is intact. The output
 blob's SHA-256 is included in the canonical hash, so if anyone

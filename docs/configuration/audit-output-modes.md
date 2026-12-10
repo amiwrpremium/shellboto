@@ -52,7 +52,7 @@ shellboto audit search --limit 5
 sudo sqlite3 /var/lib/shellboto/state.db \
     "SELECT length(blob) FROM audit_outputs WHERE audit_event_id = 1234;"
 # or via the bot:
-/audit-out 1234
+/audit_out 1234
 ```
 
 ## `errors_only`

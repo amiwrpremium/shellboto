@@ -85,7 +85,7 @@ walk; they'll be there for the next run.
 Admin+ can run:
 
 ```
-/audit-verify
+/audit_verify
 ```
 
 Same implementation, same output (formatted for Telegram).

@@ -476,7 +476,7 @@ func TestAuditStripsANSIFromStoredOutput(t *testing.T) {
 //
 // IF YOU INTENTIONALLY CHANGE THE CANONICAL FORM: update the `want`
 // below AND acknowledge that every already-stored audit row's
-// `row_hash` becomes invalid on the next /audit-verify. Coordinate
+// `row_hash` becomes invalid on the next /audit_verify. Coordinate
 // with operators before shipping such a change.
 func TestCanonicalRowHashIsStable(t *testing.T) {
 	ts, _ := time.Parse(time.RFC3339Nano, "2026-04-18T12:00:00Z")
@@ -515,7 +515,7 @@ func TestCanonicalRowHashIsStable(t *testing.T) {
 			"  got:  %s\n  want: %s\n"+
 			"If this change is intentional (field reorder, new field, etc.): "+
 			"update the `want` golden AND acknowledge that EVERY existing "+
-			"DB's stored row_hash becomes invalid, so /audit-verify will "+
+			"DB's stored row_hash becomes invalid, so /audit_verify will "+
 			"report BROKEN until all pre-change rows prune out.", got, want)
 	}
 }

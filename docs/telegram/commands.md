@@ -38,7 +38,9 @@ For the single-page cheat sheet, see
 
 ### `<any text>` (send a command)
 
-- Text not starting with `/` is treated as a shell command.
+- Any text whose first word isn't one of the commands on this page
+  is treated as a shell command — including slash-prefixed paths
+  like `/usr/bin/env` (see [routing](#how-commands-are-actually-routed)).
 - Runs through `danger.Match` — a hit triggers the confirm flow
   (see [callbacks-and-flows.md](callbacks-and-flows.md)).
 - Otherwise: `shellMgr.GetOrSpawn(userID).Run(cmd)` then
@@ -72,6 +74,8 @@ For the single-page cheat sheet, see
 
 ### `/get <path>`
 
+- **admin+ only** — the bot reads as root, so a `role=user` caller
+  gets a refusal (audited as `auth_reject`).
 - Reads `<path>` from the VPS (path-hardened — no `..`, no
   unauthorised absolute paths for `role=user`; see
   [file-transfer.md](file-transfer.md)).
@@ -101,7 +105,7 @@ For the single-page cheat sheet, see
 - Tap a user → per-user action menu (Profile / Promote / Demote /
   Ban / ...).
 
-### `/adduser <id> [user|admin]`
+### `/adduser`
 
 - Starts the add-user wizard (multi-step flow).
 - First step: confirm the target ID resolves via Bot API
@@ -109,10 +113,9 @@ For the single-page cheat sheet, see
 - Second step: prompt for a friendly name (regex `^[A-Za-z ]+$`).
   Invalid name = auto-ban attempt.
 - Third step: inline Confirm / Cancel button.
-- On confirm: `userRepo.Add(...)`, audit `kind=user_added`,
-  supernotify the superadmin.
-- `admin` role argument ignored for admin callers; only superadmin
-  can create admins directly via adduser.
+- On confirm: `userRepo.Add(...)` with `role=user`, audit
+  `kind=user_added`, supernotify the superadmin.
+- There's no admin variant; use `/promote` afterwards.
 
 ### `/deluser <id>`
 
@@ -129,7 +132,7 @@ For the single-page cheat sheet, see
   50).
 - Same format as `/auditme` but unfiltered.
 
-### `/audit-out <event_id>`
+### `/audit_out <event_id>`
 
 - Fetches the captured output blob for event `<event_id>`.
 - Decompresses, sends as text if it fits in one message, else as
@@ -137,7 +140,7 @@ For the single-page cheat sheet, see
 - Only works if `audit_output_mode` stored the blob (see
   [../configuration/audit-output-modes.md](../configuration/audit-output-modes.md)).
 
-### `/audit-verify`
+### `/audit_verify`
 
 - Triggers `auditRepo.Verify()` — the hash-chain walker.
 - Replies:
@@ -145,25 +148,52 @@ For the single-page cheat sheet, see
   - `❌ audit chain BROKEN at row <id> — <reason>`.
 - See [../security/audit-chain.md](../security/audit-chain.md).
 
-## superadmin only
+### `/promote`
 
-### `/role <id> admin|user`
-
-- Promote (`user → admin`) or demote (`admin → user`).
-- Target's active pty shell is auto-closed on both directions.
+- Lists active `role=user` accounts as inline buttons; pick one,
+  then confirm (`pr:` callbacks).
+- Target's active pty shell is auto-closed.
 - Audit: `kind=role_changed`, detail includes old/new roles.
+- Supernotify fires.
+
+### `/demote`
+
+- Lists admins as inline buttons; pick one, then confirm (`dm:`
+  callbacks). Superadmin sees every admin; an admin sees only the
+  admins they promoted.
+- Cascades: every admin the target promoted (down the
+  `promoted_by` chain) is demoted too.
+- Target's active pty shell is auto-closed.
+- Audit: `kind=role_changed`.
 - Supernotify fires.
 
 ## How commands are actually routed
 
-`telegram/bot.go` registers handlers via the
-`bot.MatchTypeExact` / `MatchTypeCommand` matchers from
-`go-telegram/bot`:
+`commands/register.go` holds the command table and registers each
+entry with `commands.MatchCommand` (a `bot.MatchFunc`). A message
+routes to a command only when its **first word** is exactly:
 
-- `/start` via the bot's default matcher.
-- All `/cmd ...` entries via `bot.MatchTypeCommand`.
-- Everything else (text not starting with `/`) via a default
-  handler that points at `commands/exec.go`.
+- `/name`, or
+- `/name@<bot_username>` — the form Telegram clients send in group
+  chats. The usernames (primary plus any active ones) come from
+  `getMe` at startup and are compared case-insensitively.
+
+Everything else falls through to the default handler
+(`commands/default.go`) and runs as shell text: `echo /kill`,
+`/killall`, `/usr/bin/env`, `/status@some_other_bot`.
+
+Command names are limited to `[a-z0-9_]`, as Telegram requires.
+Telegram ends a `bot_command` entity at the first other character,
+so a hyphenated name like the old `/audit-out` was never delivered
+as one command; it's now `/audit_out` (and `/audit_verify`).
+
+`go-telegram/bot`'s `MatchTypeCommand` / `MatchTypeCommandStartOnly`
+aren't used. They compare the command without its leading `/` (so
+the old `"/start"` patterns never matched), `MatchTypeCommand` also
+fires on a command anywhere in the message, and both work from the
+`bot_command` entity, so `/audit-out 5` would run `/audit`.
+Arguments are read with `common.CommandArgs`, which skips the whole
+first word, so `/get@MyBot /etc/hosts` works.
 
 Non-command text without an active handler flow (e.g. while the
 add-user wizard is waiting for a name) is intercepted by the

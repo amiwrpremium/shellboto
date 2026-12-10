@@ -64,7 +64,7 @@ cmd and the redacted output flow into the canonical-form hash.
 ### ✅ Silent edits to audit rows after the fact
 
 The [hash chain](audit-chain.md) means any row tamper breaks
-downstream hashes. `/audit-verify` walks the chain and reports the
+downstream hashes. `/audit_verify` walks the chain and reports the
 first mismatched row. Without the `SHELLBOTO_AUDIT_SEED`, an
 attacker with full DB access can rebuild the chain post-facto —
 the seed closes that hole.

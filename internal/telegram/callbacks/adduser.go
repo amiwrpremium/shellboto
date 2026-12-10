@@ -16,6 +16,7 @@ import (
 	"github.com/amiwrpremium/shellboto/internal/telegram/common"
 	"github.com/amiwrpremium/shellboto/internal/telegram/deps"
 	"github.com/amiwrpremium/shellboto/internal/telegram/middleware"
+	ns "github.com/amiwrpremium/shellboto/internal/telegram/namespaces"
 )
 
 // HandleAddUser handles `au:y:<tok>` (yes) and `au:n:<tok>` (no) on the
@@ -38,13 +39,13 @@ func HandleAddUser(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.CallbackQu
 			return
 		}
 
-		if action == "n" {
+		if action == string(ns.No) {
 			d.AddUser.Cancel(uid)
 			common.AnswerCallback(ctx, b, cb.ID, "canceled", false)
 			common.EditCallbackMessage(ctx, b, chatID, msgID, "✖ canceled")
 			return
 		}
-		if action != "y" {
+		if action != string(ns.Yes) {
 			common.AnswerCallback(ctx, b, cb.ID, "unknown action", false)
 			return
 		}

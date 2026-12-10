@@ -33,7 +33,7 @@ func HandleGet(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.Update, *dbm.U
 			})
 			return
 		}
-		arg := TrimCmdArg(update.Message.Text, "/get")
+		arg := common.CommandArgs(update.Message.Text)
 		if arg == "" {
 			common.Reply(ctx, b, update.Message.Chat.ID, "usage: /get <path>")
 			return

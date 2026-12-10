@@ -88,17 +88,21 @@ cancel - send Ctrl+C to the current command
 kill - SIGKILL the current command
 reset - respawn the shell
 auditme - show my recent audit events
-get - download a file from the VPS
+get - admin+ — download a file from the VPS
 users - admin+ — list whitelisted users
 adduser - admin+ — whitelist a user
 deluser - admin+ — remove a user from the whitelist
-role - superadmin — change a user's role
+promote - admin+ — promote a user to admin
+demote - admin+ — demote an admin
 audit - admin+ — show recent audit events
-audit-verify - admin+ — walk the audit hash chain
+audit_out - admin+ — fetch stored output for an audit row
+audit_verify - admin+ — walk the audit hash chain
 ```
 
 This is purely UX; the bot accepts whatever commands its code knows
-regardless of what you set here.
+regardless of what you set here. Telegram command names may only use
+lowercase letters, digits and underscores, which is why the audit
+commands are `audit_out` / `audit_verify` rather than hyphenated.
 
 ## 7. Secure the BotFather chat itself
 

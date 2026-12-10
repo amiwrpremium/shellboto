@@ -15,7 +15,7 @@ import (
 // HandleAuditMe: /auditme [N] — any user's last N events of their own.
 func HandleAuditMe(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.Update, *dbm.User) {
 	return func(ctx context.Context, b *bot.Bot, update *tgm.Update, u *dbm.User) {
-		n := common.ParseIntArg(update.Message.Text, "/auditme", 20)
+		n := common.ParseIntArg(update.Message.Text, 20)
 		uid := u.TelegramID
 		rows, err := d.Audit.Recent(ctx, &uid, n)
 		if err != nil {

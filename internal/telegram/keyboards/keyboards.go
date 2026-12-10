@@ -34,13 +34,14 @@ func BackToList(prefix ns.NS) *models.InlineKeyboardMarkup {
 	}}}
 }
 
-// YesNoTokenized builds a [Yes][No] pair where Yes carries a string token
-// and No is a plain terminator. Used by the /adduser summary and the
-// danger confirm warning.
+// YesNoTokenized builds a [Yes][No] pair where both buttons carry the same
+// string token ("<prefix>:<action>:<token>"). Used by the /adduser summary
+// and the danger confirm warning, whose handlers need the token on No too:
+// it scopes the cancel to this card rather than whatever is pending now.
 func YesNoTokenized(prefix ns.NS, yesAction, noAction ns.Action, token string) *models.InlineKeyboardMarkup {
 	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{
 		{Text: "✅ Yes", CallbackData: ns.CBDataToken(prefix, yesAction, token)},
-		{Text: "✖ No", CallbackData: ns.CBData(prefix, noAction)},
+		{Text: "✖ No", CallbackData: ns.CBDataToken(prefix, noAction, token)},
 	}}}
 }
 
