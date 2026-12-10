@@ -65,9 +65,9 @@ func HandleAddUser(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.CallbackQu
 		}
 
 		if err := d.Users.Add(target, dbm.RoleUser, name, uid); err != nil {
-			// Attempting to add the superadmin via /adduser would
-			// UPSERT-demote them to role=user. The caller is trying to
-			// demote the super; ban them. Super-calling-on-self is a
+			// Attempting to add the superadmin via /adduser is an
+			// attempt to demote them (Add used to upsert role=user);
+			// ban the caller. Super-calling-on-self is a
 			// typo and handled gracefully (SoftDelete refuses super
 			// anyway, so "banning" would be a misleading no-op).
 			if errors.Is(err, repo.ErrTargetIsSuperadmin) {
@@ -83,6 +83,15 @@ func HandleAddUser(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.CallbackQu
 				common.AnswerCallback(ctx, b, cb.ID, "banned", true)
 				common.EditCallbackMessage(ctx, b, chatID, msgID,
 					"🚫 banned: attempted to add the superadmin")
+				return
+			}
+			// /adduser only creates new accounts. Role changes and
+			// un-banning go through /promote, /demote and the /users
+			// reinstate button, which carry their own RBAC checks.
+			if errors.Is(err, repo.ErrUserExists) {
+				common.AnswerCallback(ctx, b, cb.ID, "already exists", true)
+				common.EditCallbackMessage(ctx, b, chatID, msgID, fmt.Sprintf(
+					"⚠ %d already has an account — use /users to reinstate, or /promote / /demote to change role", target))
 				return
 			}
 			common.AnswerCallback(ctx, b, cb.ID, "add failed", true)

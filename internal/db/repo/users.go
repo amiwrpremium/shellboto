@@ -20,6 +20,12 @@ var ErrNotFound = errors.New("not found")
 // turns this into a ban.
 var ErrTargetIsSuperadmin = errors.New("target is superadmin")
 
+// ErrUserExists is returned by Add when the target already has a row
+// (active or disabled). Add only creates new users; role changes and
+// un-banning go through Promote / Demote / Reinstate, which carry their
+// own RBAC checks.
+var ErrUserExists = errors.New("user already exists")
+
 // UserRepo holds user-table queries.
 type UserRepo struct{ db *gorm.DB }
 
@@ -89,40 +95,50 @@ func (u *UserRepo) SeedSuperadmin(telegramID int64) error {
 	})
 }
 
-// Add inserts a new user or re-enables an existing disabled one with
-// role=user. Rejects any other role — a future caller that wanted to
-// promote-at-creation must explicitly compose Add(…RoleUser…) +
-// Promote(…) so the role change is a separate, reviewed step.
+// Add inserts a brand-new role=user row. Rejects any other role — a
+// future caller that wanted to promote-at-creation must explicitly
+// compose Add(…RoleUser…) + Promote(…) so the role change is a separate,
+// reviewed step.
 //
-// Refuses when the target row is currently role=superadmin — without
-// this guard, the ON CONFLICT UPDATE would overwrite the super's row
-// with role=user. Super's role is managed exclusively by
-// SeedSuperadmin via the SHELLBOTO_SUPERADMIN_ID env var.
+// Refuses any telegramID that already has a row, active or disabled:
+//   - superadmin → ErrTargetIsSuperadmin (the callback layer bans the
+//     caller; super's role is managed exclusively by SeedSuperadmin via
+//     the SHELLBOTO_SUPERADMIN_ID env var).
+//   - anyone else → ErrUserExists.
+//
+// It used to upsert role=user, disabled_at=NULL, which let any admin
+// demote a peer admin (bypassing rbac.CanDemote) or un-ban a disabled
+// user (bypassing rbac.CanActOnLifecycle). Role changes and reinstating
+// now only happen through Promote / Demote / Reinstate.
+//
+// The INSERT has no ON CONFLICT clause, so a row created concurrently
+// after the existence check makes it fail rather than overwrite.
 func (u *UserRepo) Add(telegramID int64, role, name string, addedBy int64) error {
 	if role != models.RoleUser {
 		return fmt.Errorf("Add only creates role=user rows; got %q", role)
 	}
-	if existing, err := u.Lookup(telegramID); err == nil && existing.Role == models.RoleSuperadmin {
+	existing, err := u.Lookup(telegramID)
+	switch {
+	case err == nil && existing.Role == models.RoleSuperadmin:
 		return ErrTargetIsSuperadmin
+	case err == nil:
+		return ErrUserExists
+	case !errors.Is(err, ErrNotFound):
+		return err
 	}
-	updates := map[string]any{
-		"role":        role,
-		"added_by":    addedBy,
-		"disabled_at": nil,
-	}
-	if name != "" {
-		updates["name"] = name
-	}
-	return u.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "telegram_id"}},
-		DoUpdates: clause.Assignments(updates),
-	}).Create(&models.User{
+	if err := u.db.Create(&models.User{
 		TelegramID: telegramID,
 		Role:       role,
 		Name:       name,
 		AddedAt:    time.Now().UTC(),
 		AddedBy:    &addedBy,
-	}).Error
+	}).Error; err != nil {
+		if _, lerr := u.Lookup(telegramID); lerr == nil {
+			return ErrUserExists
+		}
+		return err
+	}
+	return nil
 }
 
 // SoftDelete marks a row disabled; refuses the superadmin.
