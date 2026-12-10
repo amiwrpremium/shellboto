@@ -8,15 +8,17 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 )
 
-const maxDownloadBytes = 50 * 1024 * 1024 // Telegram sendDocument cap via bot API
+const maxDownloadBytes int64 = 50 * 1024 * 1024 // Telegram sendDocument cap via bot API
 
 // Send reads path and uploads it to the chat as a document. Returns the
 // byte size that was sent on success.
@@ -61,19 +63,20 @@ func SendBytes(ctx context.Context, b *bot.Bot, chatID int64, filename string, d
 	return err
 }
 
-// ChownTo optionally re-owns a written file to (Uid,Gid). Nil = skip chown.
-type ChownTo struct {
-	Uid, Gid uint32
-}
-
 // Receive downloads a Telegram document to `<cwd>/<filename>` (or under a
 // relative subpath if the message caption gives one). The final destination
 // MUST resolve inside cwd — captions with absolute paths or `..` escapes
-// are rejected. O_NOFOLLOW is used on the final open to prevent a
-// malicious final-component symlink from redirecting the write.
-// When `chown` is non-nil, the saved file is chowned to those uid/gid
-// (used to make uploads readable/writable for non-root user shells).
-func Receive(ctx context.Context, b *bot.Bot, doc *models.Document, caption string, cwd string, chown *ChownTo) (string, int64, error) {
+// are rejected.
+//
+// `as` selects whose privileges the write runs with:
+//   - nil: the bot process itself (root in production). Only for root
+//     shells, whose owner could write anywhere anyway.
+//   - non-nil: a helper process running with exactly these credentials
+//     creates directories and writes the file, so the kernel applies the
+//     shell user's permissions. Pass the credentials of the shell whose
+//     cwd was used. Without this a user-role shell could `cd /etc` and
+//     upload `passwd` or `ld.so.preload` through the root bot.
+func Receive(ctx context.Context, b *bot.Bot, doc *models.Document, caption string, cwd string, as *syscall.Credential) (string, int64, error) {
 	if doc == nil {
 		return "", 0, errors.New("no document")
 	}
@@ -84,10 +87,12 @@ func Receive(ctx context.Context, b *bot.Bot, doc *models.Document, caption stri
 	// resolveDest's containment check is string-level and doesn't
 	// catch escapes via INTERMEDIATE symlinks (e.g. cwd/escape → /etc).
 	// Re-verify on the filesystem that dest's parent still lives under
-	// the real cwd after symlink resolution. Narrow TOCTOU race with an
-	// attacker planting a symlink between this check and the MkdirAll /
-	// OpenFile below remains — closing it would require openat2 with
-	// RESOLVE_BENEATH (Linux 5.6+); accepted for now.
+	// the real cwd after symlink resolution. For root writes a narrow
+	// TOCTOU race with an attacker planting a symlink between this check
+	// and the MkdirAll / OpenFile below remains — closing it would
+	// require openat2 with RESOLVE_BENEATH (Linux 5.6+). For writes
+	// with `as` set the race buys nothing: the kernel checks the shell
+	// user's own permissions on whatever path is finally opened.
 	if err := verifyNoSymlinkEscape(cwd, dest); err != nil {
 		return "", 0, err
 	}
@@ -96,13 +101,9 @@ func Receive(ctx context.Context, b *bot.Bot, doc *models.Document, caption stri
 	if err != nil {
 		return "", 0, err
 	}
-	url := b.FileDownloadLink(file)
+	link := b.FileDownloadLink(file)
 
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return "", 0, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return "", 0, err
 	}
@@ -114,43 +115,143 @@ func Receive(ctx context.Context, b *bot.Bot, doc *models.Document, caption stri
 	if resp.StatusCode != http.StatusOK {
 		return "", 0, fmt.Errorf("download status %s", resp.Status)
 	}
-	// O_NOFOLLOW: if `dest` already exists and is a symlink, open fails.
-	// Prevents the "admin pre-creates a symlink, user uploads to overwrite
-	// the target" trick. Intermediate-component symlinks aren't fully
-	// guarded here; that's an operator concern (don't symlink from inside
-	// user cwds to system paths).
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|syscall.O_NOFOLLOW, 0o644)
-	if err != nil {
-		return "", 0, fmt.Errorf("open dest: %w", err)
-	}
 	// Defense-in-depth — Telegram's bot API caps uploads at
 	// 50 MB, but a misconfigured self-hosted bot API server (or a
-	// future protocol change) could serve larger. Bound the Copy with
-	// LimitReader(cap+1); if we read the `+1` byte, the body exceeded
-	// our cap and we refuse + clean up the partial file rather than
-	// quietly filling disk.
-	limit := int64(maxDownloadBytes) + 1
-	n, err := io.Copy(out, io.LimitReader(resp.Body, limit))
+	// future protocol change) could serve larger. Writers copy at most
+	// cap+1 bytes; if the `+1` byte arrives, the body exceeded our cap
+	// and the partial file is removed rather than quietly filling disk.
+	var n int64
+	if as == nil {
+		n, err = writeSelf(dest, resp.Body, maxDownloadBytes)
+	} else {
+		n, err = writeAs(ctx, as, dest, resp.Body, maxDownloadBytes)
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	return dest, n, nil
+}
+
+// writeSelf writes src to dest with the bot's own privileges.
+// O_NOFOLLOW: if `dest` already exists and is a symlink, open fails.
+// Prevents the "pre-create a symlink, then upload to overwrite its
+// target" trick. Intermediate-component symlinks are covered by
+// verifyNoSymlinkEscape, modulo the race noted in Receive.
+func writeSelf(dest string, src io.Reader, limit int64) (int64, error) {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return 0, err
+	}
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|syscall.O_NOFOLLOW, 0o644)
+	if err != nil {
+		return 0, fmt.Errorf("open dest: %w", err)
+	}
+	n, err := io.Copy(out, io.LimitReader(src, limit+1))
 	if err != nil {
 		_ = out.Close()
 		_ = os.Remove(dest)
-		return "", 0, err
+		return 0, err
 	}
-	if n > int64(maxDownloadBytes) {
+	if n > limit {
 		_ = out.Close()
 		_ = os.Remove(dest)
-		return "", 0, fmt.Errorf("upload exceeds %d-byte cap", maxDownloadBytes)
+		return 0, fmt.Errorf("upload exceeds %d-byte cap", limit)
 	}
 	// Check Close() on writable files so a flush / fsync failure surfaces
 	// as an error rather than silent data loss.
 	if err := out.Close(); err != nil {
 		_ = os.Remove(dest)
-		return "", 0, fmt.Errorf("close dest: %w", err)
+		return 0, fmt.Errorf("close dest: %w", err)
 	}
-	if chown != nil {
-		_ = os.Chown(dest, int(chown.Uid), int(chown.Gid))
+	return n, nil
+}
+
+// writeAsScript runs as the shell user. $1 is the absolute destination.
+// umask 022 gives the same 0755 dirs / 0644 files as writeSelf.
+const writeAsScript = `umask 022; d=${1%/*}; mkdir -p -- "${d:-/}" && exec cat > "$1"`
+
+// writeAs streams src into dest through a helper process running with
+// `as`, so directory creation, create/truncate and the write itself are
+// all permission-checked by the kernel against the shell user — not
+// against the root bot. Cleanup of a partial file runs as the same user
+// for the same reason: a root unlink could be redirected by a symlink
+// the user swaps in.
+func writeAs(ctx context.Context, as *syscall.Credential, dest string, src io.Reader, limit int64) (int64, error) {
+	var stderr bytes.Buffer
+	cmd := helperCmd(ctx, as, writeAsScript, dest)
+	cmd.Stderr = &limitedWriter{w: &stderr, n: 4096}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return 0, err
 	}
-	return dest, n, nil
+	if err := cmd.Start(); err != nil {
+		return 0, fmt.Errorf("start upload helper: %w", err)
+	}
+	n, copyErr := io.Copy(stdin, io.LimitReader(src, limit+1))
+	_ = stdin.Close()
+	if waitErr := cmd.Wait(); waitErr != nil {
+		// The helper's own diagnostic (e.g. "Permission denied") beats
+		// the EPIPE that io.Copy saw once it exited.
+		if msg := lastLine(stderr.String()); msg != "" {
+			return 0, errors.New(msg)
+		}
+		return 0, fmt.Errorf("upload helper: %w", waitErr)
+	}
+	if copyErr != nil {
+		removeAs(as, dest)
+		return 0, copyErr
+	}
+	if n > limit {
+		removeAs(as, dest)
+		return 0, fmt.Errorf("upload exceeds %d-byte cap", limit)
+	}
+	return n, nil
+}
+
+// removeAs best-effort deletes dest as `as`.
+func removeAs(as *syscall.Credential, dest string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = helperCmd(ctx, as, `rm -f -- "$1"`, dest).Run()
+}
+
+// helperCmd builds `bash -c script` running with `as`. The environment
+// is fixed and minimal: nothing from the bot's env (SHELLBOTO_* secrets,
+// BASH_ENV) reaches the helper. Paths are passed as positional
+// arguments, never interpolated into the script.
+func helperCmd(ctx context.Context, as *syscall.Credential, script string, args ...string) *exec.Cmd {
+	argv := append([]string{"--noprofile", "--norc", "-c", script, "shellboto-upload"}, args...)
+	cmd := exec.CommandContext(ctx, "bash", argv...)
+	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LC_ALL=C"}
+	cmd.Dir = "/"
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: as}
+	return cmd
+}
+
+// lastLine returns the last non-empty line of s, trimmed and capped so a
+// chatty helper can't flood the user's reply.
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	line := strings.TrimSpace(lines[len(lines)-1])
+	if len(line) > 300 {
+		line = line[:300]
+	}
+	return line
+}
+
+// limitedWriter keeps the first n bytes written to it and silently
+// discards the rest (so the helper never blocks on a full stderr).
+type limitedWriter struct {
+	w io.Writer
+	n int
+}
+
+func (l *limitedWriter) Write(p []byte) (int, error) {
+	if l.n > 0 {
+		k := min(len(p), l.n)
+		_, _ = l.w.Write(p[:k])
+		l.n -= k
+	}
+	return len(p), nil
 }
 
 // resolveDest computes the final write path for an upload, enforcing the

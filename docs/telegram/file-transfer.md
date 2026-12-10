@@ -15,33 +15,42 @@ photos). Optional caption: destination path on the VPS.
 
 - **No caption** → file lands in the user's shell cwd as
   `<original-filename>`.
-- **Caption is an absolute path** → file lands there.
-  `/tmp/image.png` writes to `/tmp/image.png` (creating parent
-  dirs if they don't exist, with mode 0700).
 - **Caption is a relative path** → relative to the user's shell
-  cwd.
+  cwd (missing parent dirs are created, mode 0755). A trailing `/`
+  or an existing directory keeps the original filename.
+- **Caption is an absolute path** → rejected; `cd` there first.
+
+### Who writes the file
+
+The write runs with the credentials of the shell whose cwd was
+used:
+
+- **Root shells** (admin+, or role=user when `user_shell_user` is
+  unset): the bot writes in-process, opening the final component
+  with `O_NOFOLLOW`.
+- **Non-root shells** (role=user with `user_shell_user` set): a
+  helper process running as `user_shell_user` creates directories
+  and writes the file. The kernel therefore applies that user's
+  permissions — a user who `cd /etc` and uploads `passwd` gets
+  "Permission denied", exactly as if they had written it from their
+  shell. Partial files (cap exceeded, broken download) are removed
+  by the same unprivileged helper.
 
 ### Path hardening
 
-The upload handler runs these checks before writing:
+On top of that, before writing:
 
-1. **No `..` segments.** Rejects `../etc/passwd` regardless of
-   role.
-2. **Absolute paths for `role=user`:** rejected unless the path
-   starts inside `user_shell_home/<telegram_id>/`. Role=admin+
-   has no absolute-path restriction (root shell ⇒ full tree
-   access anyway).
-3. **Target cannot be a symlink.** `os.Lstat` check; refuses to
-   overwrite through a symlink to prevent plant-then-upload
-   attacks.
+1. **Destination must stay inside the shell cwd.** Captions with
+   `..` escapes are rejected regardless of role.
+2. **No escape through intermediate symlinks.** The deepest
+   existing ancestor of the destination is resolved with
+   `EvalSymlinks` and must still be under the resolved cwd.
 
 ### File perms
 
-The file is written as:
-
-- owner: the shell user (root for admin+, `user_shell_user` for
-  role=user).
-- mode: `0600`.
+- owner: whoever wrote it — root for root shells,
+  `user_shell_user` for non-root shells.
+- mode: `0644` (dirs `0755`).
 
 ### Size limits
 
@@ -144,11 +153,9 @@ its original name. You can always `mv` it afterwards.
 
 ## Security notes
 
-- **Uploads land with 0600 perms** owned by the shell user. That
-  means an admin uploading a file puts a root-owned 0600 file on
-  disk. Deliberate — minimises exposure window and forces the
-  admin to `chmod` deliberately if it's meant to be world-
-  readable.
+- **Uploads are written as the shell user.** A role=user upload
+  can only create or overwrite files that `user_shell_user` could
+  write from its own shell.
 - **`/get` on `/etc/shadow` for admin** — works. The root shell
   has read access; the bot doesn't add extra gates. If this is
   wrong for your ops posture, run role=user shells and use

@@ -72,11 +72,10 @@ func handleDocumentUpload(ctx context.Context, d *deps.Deps, b *bot.Bot, update 
 			"upload failed: couldn't determine your shell's cwd (your shell may have exited). send any command to respawn, then retry.")
 		return
 	}
-	var chown *files.ChownTo
-	if !u.IsAdminOrAbove() && d.UserShellCreds != nil {
-		chown = &files.ChownTo{Uid: d.UserShellCreds.Uid, Gid: d.UserShellCreds.Gid}
-	}
-	saved, nbytes, err := files.Receive(ctx, b, update.Message.Document, update.Message.Caption, cwd, chown)
+	// Write with the credentials of the shell whose cwd we just used, so
+	// a user-role shell can only drop files where its own Unix user can
+	// write. nil (root shell) writes in-process as the bot.
+	saved, nbytes, err := files.Receive(ctx, b, update.Message.Document, update.Message.Caption, cwd, s.Creds())
 	uid := u.TelegramID
 	if err != nil {
 		common.Reply(ctx, b, update.Message.Chat.ID, "upload failed: "+err.Error())
