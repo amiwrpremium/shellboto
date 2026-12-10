@@ -21,8 +21,8 @@ const getMeTimeout = 5 * time.Second
 // The default (fall-through) handler is set via bot.WithDefaultHandler so
 // plain text / documents / media land on commands.DefaultHandler.
 func New(token string, d *deps.Deps) (*bot.Bot, error) {
-	// The library's own startup getMe discards the result; call it here
-	// instead so the command matcher knows the bot's @username for the
+	// The library keeps getMe's usernames private, so skip its startup
+	// call and make it here: the command matcher needs them for the
 	// group-chat "/cmd@botname" form. Still fails fast on a bad token.
 	b, err := bot.New(token,
 		bot.WithDefaultHandler(commands.DefaultHandler(d)),
@@ -37,7 +37,7 @@ func New(token string, d *deps.Deps) (*bot.Bot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("error call getMe, %w", err)
 	}
-	commands.RegisterAll(b, d, me.Username)
+	commands.RegisterAll(b, d, append([]string{me.Username}, me.ActiveUsernames...))
 	callbacks.RegisterAll(b, d)
 	return b, nil
 }

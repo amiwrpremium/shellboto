@@ -40,7 +40,7 @@ func textUpdate(text string) *tgm.Update {
 // newRoutingBot registers the real command table on a real *bot.Bot and
 // returns a func that dispatches an update through the library and
 // reports which handler ran: a command name, or "default".
-func newRoutingBot(t *testing.T, botUsername string) func(*tgm.Update) string {
+func newRoutingBot(t *testing.T, botUsernames ...string) func(*tgm.Update) string {
 	t.Helper()
 	var got string
 	b, err := bot.New("123456:test-token",
@@ -53,7 +53,7 @@ func newRoutingBot(t *testing.T, botUsername string) func(*tgm.Update) string {
 	}
 	// Handler factories only build closures, so empty Deps is fine; the
 	// handlers themselves are replaced by recorders.
-	register(b, botUsername, commandTable(&deps.Deps{}), func(c command) bot.HandlerFunc {
+	register(b, botUsernames, commandTable(&deps.Deps{}), func(c command) bot.HandlerFunc {
 		return func(context.Context, *bot.Bot, *tgm.Update) { got = c.name }
 	})
 	return func(u *tgm.Update) string {
@@ -146,8 +146,20 @@ func TestCommandRoutingNonTextUpdates(t *testing.T) {
 	}
 }
 
+func TestMatchCommandActiveUsernames(t *testing.T) {
+	m := MatchCommand("status", testBotUsername, "shellboto_alias")
+	for _, text := range []string{"/status@" + testBotUsername, "/status@Shellboto_Alias"} {
+		if !m(textUpdate(text)) {
+			t.Errorf("%q should match", text)
+		}
+	}
+	if m(textUpdate("/status@someone_else")) {
+		t.Error("/status@someone_else must not match")
+	}
+}
+
 func TestMatchCommandWithoutBotUsername(t *testing.T) {
-	m := MatchCommand("status", "")
+	m := MatchCommand("status")
 	if !m(textUpdate("/status")) {
 		t.Error("/status should match")
 	}

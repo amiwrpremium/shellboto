@@ -42,35 +42,37 @@ func commandTable(d *deps.Deps) []command {
 	}
 }
 
-// RegisterAll wires every /command to the given bot.Bot. botUsername is
-// the bot's own @username (from getMe) so the group-chat form
-// "/status@<botUsername>" routes too. Each handler is wrapped with
-// middleware.WrapText for auth + row-touching.
-func RegisterAll(b *bot.Bot, d *deps.Deps, botUsername string) {
-	register(b, botUsername, commandTable(d), func(c command) bot.HandlerFunc {
+// RegisterAll wires every /command to the given bot.Bot. botUsernames are
+// the bot's own usernames (from getMe: the primary one plus any active
+// ones) so the group-chat form "/status@<username>" routes too. Each
+// handler is wrapped with middleware.WrapText for auth + row-touching.
+func RegisterAll(b *bot.Bot, d *deps.Deps, botUsernames []string) {
+	register(b, botUsernames, commandTable(d), func(c command) bot.HandlerFunc {
 		return middleware.WrapText(d, c.handler)
 	})
 }
 
 // register is RegisterAll with the handler wrapping injected, so tests can
 // drive the real table through the library's dispatcher.
-func register(b *bot.Bot, botUsername string, cmds []command, wrap func(command) bot.HandlerFunc) {
+func register(b *bot.Bot, botUsernames []string, cmds []command, wrap func(command) bot.HandlerFunc) {
 	for _, c := range cmds {
-		b.RegisterHandlerMatchFunc(MatchCommand(c.name, botUsername), wrap(c))
+		b.RegisterHandlerMatchFunc(MatchCommand(c.name, botUsernames...), wrap(c))
 	}
 }
 
 // MatchCommand matches a message whose first word is exactly "/name", or
-// "/name@<botUsername>" (username compared case-insensitively). Anything
-// else falls through to the default handler, i.e. runs as shell text:
-// "echo /kill", "/killall", "/usr/bin/env", "/status@some_other_bot".
+// "/name@<username>" for one of botUsernames (compared case-insensitively).
+// Anything else falls through to the default handler, i.e. runs as shell
+// text: "echo /kill", "/killall", "/usr/bin/env", "/status@some_other_bot".
 //
-// bot.MatchTypeCommand isn't used because it compares the entity text
-// without its leading '/' (so a "/start" pattern never matched), matches a
-// command anywhere in the message, and keeps any "@botname" suffix.
-// Matching on the first word rather than the bot_command entity also stops
-// "/audit-out 5" (whose entity is just "/audit") from running /audit.
-func MatchCommand(name, botUsername string) bot.MatchFunc {
+// The library's MatchTypeCommand / MatchTypeCommandStartOnly aren't used.
+// They compare the command without its leading '/' (so the old "/start"
+// patterns never matched), and MatchTypeCommand also fires on a command
+// anywhere in the message. Both read the bot_command entity, which
+// Telegram ends at the first character outside [A-Za-z0-9_], so
+// "/audit-out 5" carries a "/audit" entity and would run /audit. Matching
+// on the whole first word avoids that.
+func MatchCommand(name string, botUsernames ...string) bot.MatchFunc {
 	return func(u *tgm.Update) bool {
 		if u == nil || u.Message == nil {
 			return false
@@ -79,6 +81,14 @@ func MatchCommand(name, botUsername string) bot.MatchFunc {
 		if !ok || got != name {
 			return false
 		}
-		return to == "" || (botUsername != "" && strings.EqualFold(to, botUsername))
+		if to == "" {
+			return true
+		}
+		for _, un := range botUsernames {
+			if un != "" && strings.EqualFold(to, un) {
+				return true
+			}
+		}
+		return false
 	}
 }

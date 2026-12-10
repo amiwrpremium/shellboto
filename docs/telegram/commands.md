@@ -174,8 +174,8 @@ routes to a command only when its **first word** is exactly:
 
 - `/name`, or
 - `/name@<bot_username>` — the form Telegram clients send in group
-  chats. The username comes from `getMe` at startup and is compared
-  case-insensitively.
+  chats. The usernames (primary plus any active ones) come from
+  `getMe` at startup and are compared case-insensitively.
 
 Everything else falls through to the default handler
 (`commands/default.go`) and runs as shell text: `echo /kill`,
@@ -186,11 +186,13 @@ Telegram ends a `bot_command` entity at the first other character,
 so a hyphenated name like the old `/audit-out` was never delivered
 as one command; it's now `/audit_out` (and `/audit_verify`).
 
-`go-telegram/bot`'s `MatchTypeCommand` isn't used: it compares the
-command without its leading `/` (so `"/start"` patterns never
-matched), matches a command anywhere in the message, and keeps any
-`@botname` suffix. Arguments are read with `common.CommandArgs`,
-which skips the whole first word, so `/get@MyBot /etc/hosts` works.
+`go-telegram/bot`'s `MatchTypeCommand` / `MatchTypeCommandStartOnly`
+aren't used. They compare the command without its leading `/` (so
+the old `"/start"` patterns never matched), `MatchTypeCommand` also
+fires on a command anywhere in the message, and both work from the
+`bot_command` entity, so `/audit-out 5` would run `/audit`.
+Arguments are read with `common.CommandArgs`, which skips the whole
+first word, so `/get@MyBot /etc/hosts` works.
 
 Non-command text without an active handler flow (e.g. while the
 add-user wizard is waiting for a name) is intercepted by the
