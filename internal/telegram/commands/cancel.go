@@ -20,9 +20,9 @@ func HandleCancel(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.Update, *db
 			common.Reply(ctx, b, update.Message.Chat.ID, "adduser canceled.")
 			return
 		}
-		s, err := d.Shells.Get(u.TelegramID, ShellOptsFor(d, u))
-		if err != nil {
-			common.Reply(ctx, b, update.Message.Chat.ID, "no shell")
+		s := d.Shells.Lookup(u.TelegramID)
+		if s == nil {
+			common.Reply(ctx, b, update.Message.Chat.ID, "no shell running")
 			return
 		}
 		if j := s.Current(); j != nil {
