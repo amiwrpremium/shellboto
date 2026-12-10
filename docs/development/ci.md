@@ -90,10 +90,10 @@ automatically.
 ## `release-please.yml`
 
 Fires on every push to master. Runs
-`googleapis/release-please-action@v5`:
+`googleapis/release-please-action` v5 (pinned to a commit SHA):
 
 ```yaml
-- uses: googleapis/release-please-action@v5
+- uses: googleapis/release-please-action@<sha> # v5.0.2
   with:
     config-file: release-please-config.json
     manifest-file: .release-please-manifest.json

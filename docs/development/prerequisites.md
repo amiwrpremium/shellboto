@@ -5,7 +5,7 @@
 - **Go 1.26+** — `go.mod` declares `go 1.26.0` (minimum) and pins
   `toolchain go1.27.5`. With the default `GOTOOLCHAIN=auto`, an
   older local Go downloads go1.27.5 on first use. Install from
-  https://go.dev/doc/install.
+  <https://go.dev/doc/install>.
 - **make** — GNU make.
 - **bash** — `deploy/lib.sh` uses bash-isms (`read -rs`, arrays).
 - **git** — for `git describe` version stamp + history-aware
