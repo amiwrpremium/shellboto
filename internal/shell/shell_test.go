@@ -2,8 +2,10 @@ package shell
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -520,5 +522,77 @@ func TestShellExplicitFd100WriteIsAcceptedAsKnownLimit(t *testing.T) {
 	code := waitJob(t, j, 2*time.Second)
 	if code != 7 {
 		t.Fatalf("exit = %d, want 7 (attacker-forged) — if this flipped, the fd-100 residual risk is closed; update test", code)
+	}
+}
+
+// ownCreds returns credentials equal to the test process's own uid/gid.
+// setuid/setgid to your own ids needs no privilege; NoSetGroups skips
+// setgroups(2), which would.
+func ownCreds() *syscall.Credential {
+	return &syscall.Credential{Uid: uint32(os.Getuid()), Gid: uint32(os.Getgid()), NoSetGroups: true}
+}
+
+// TestManagerLookupDoesNotSpawn: Lookup is the read-only accessor used
+// by /cancel, /kill, /status and the Cancel/Kill buttons. It must never
+// create a shell — a shell spawned there with the wrong SpawnOpts would
+// be reused by the next command.
+func TestManagerLookupDoesNotSpawn(t *testing.T) {
+	requireBash(t)
+	m := NewManager(0, 0, nil)
+	defer m.CloseAll()
+	if s := m.Lookup(7); s != nil {
+		t.Fatalf("Lookup on empty manager returned a shell")
+	}
+	if len(m.shells) != 0 {
+		t.Fatalf("Lookup spawned a shell")
+	}
+	s, err := m.Get(7, SpawnOpts{})
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got := m.Lookup(7); got != s {
+		t.Fatalf("Lookup = %p, want live shell %p", got, s)
+	}
+	s.Close()
+	if got := m.Lookup(7); got != nil {
+		t.Fatalf("Lookup returned a dead shell")
+	}
+}
+
+// TestManagerGetRespawnsOnCredsMismatch: a live shell whose spawn
+// credentials differ from the caller's current SpawnOpts must not be
+// handed back. Previously Get ignored opts once a shell existed, so a
+// root shell spawned by any path (e.g. a zero-opts Get) was reused for a
+// user-role caller.
+func TestManagerGetRespawnsOnCredsMismatch(t *testing.T) {
+	requireBash(t)
+	m := NewManager(0, 0, nil)
+	defer m.CloseAll()
+	var gone []int64
+	m.SetShellGoneHook(func(id int64) { gone = append(gone, id) })
+
+	rootish, err := m.Get(7, SpawnOpts{})
+	if err != nil {
+		t.Fatalf("Get(zero opts): %v", err)
+	}
+	userish, err := m.Get(7, SpawnOpts{Creds: ownCreds()})
+	if err != nil {
+		t.Fatalf("Get(creds): %v", err)
+	}
+	if userish == rootish {
+		t.Fatalf("Get reused a shell spawned with different credentials")
+	}
+	if !rootish.IsDead() {
+		t.Fatalf("mismatched shell was not closed")
+	}
+	if len(gone) != 1 || gone[0] != 7 {
+		t.Fatalf("shell-gone hook calls = %v, want [7]", gone)
+	}
+	again, err := m.Get(7, SpawnOpts{Creds: ownCreds()})
+	if err != nil {
+		t.Fatalf("Get(same creds): %v", err)
+	}
+	if again != userish {
+		t.Fatalf("Get respawned although credentials matched")
 	}
 }

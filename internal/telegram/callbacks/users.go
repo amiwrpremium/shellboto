@@ -207,7 +207,7 @@ func renderRemoveConfirm(ctx context.Context, d *deps.Deps, b *bot.Bot, cbID str
 func executeRemove(ctx context.Context, d *deps.Deps, b *bot.Bot, cbID string, chatID int64, msgID int, caller *dbm.User, tid int64) {
 	// TOCTOU re-check: re-fetch both caller and target.
 	fresh := middleware.RefreshActiveCaller(d, caller.TelegramID)
-	if fresh == nil {
+	if fresh == nil || !fresh.IsAdminOrAbove() {
 		common.AnswerCallback(ctx, b, cbID, "not authorized anymore", true)
 		return
 	}
@@ -254,7 +254,7 @@ func renderReinstateConfirm(ctx context.Context, d *deps.Deps, b *bot.Bot, cbID 
 func executeReinstate(ctx context.Context, d *deps.Deps, b *bot.Bot, cbID string, chatID int64, msgID int, caller *dbm.User, tid int64) {
 	// TOCTOU re-check.
 	fresh := middleware.RefreshActiveCaller(d, caller.TelegramID)
-	if fresh == nil {
+	if fresh == nil || !fresh.IsAdminOrAbove() {
 		common.AnswerCallback(ctx, b, cbID, "not authorized anymore", true)
 		return
 	}

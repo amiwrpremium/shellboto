@@ -9,9 +9,9 @@ import "github.com/amiwrpremium/shellboto/internal/db/models"
 // Reinstate in the /users browser:
 //   - superadmin may act on any non-superadmin
 //   - admin may act only on role=user
-//   - otherwise: no
+//   - otherwise (including a role=user caller): no
 func CanActOnLifecycle(caller, target *models.User) bool {
-	if target.IsSuperadmin() {
+	if target.IsSuperadmin() || !caller.IsAdminOrAbove() {
 		return false
 	}
 	if caller.IsSuperadmin() {

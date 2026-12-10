@@ -353,3 +353,64 @@ func TestTouchNameOnlyIfEmpty(t *testing.T) {
 		t.Fatalf("super name overwritten on second touch: %q", sp.Name)
 	}
 }
+
+// TestAddRefusesExistingAdmin: /adduser on a peer admin used to
+// upsert them to role=user, bypassing rbac.CanDemote. Add must refuse
+// any existing row and leave it untouched.
+func TestAddRefusesExistingAdmin(t *testing.T) {
+	users, _ := newTestUsers(t)
+	_ = users.SeedSuperadmin(1)
+	_ = users.Add(10, models.RoleUser, "Peer", 1)
+	if err := users.Promote(10, 1); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+
+	err := users.Add(10, models.RoleUser, "Hijack", 20)
+	if !errors.Is(err, ErrUserExists) {
+		t.Fatalf("Add(existing admin) err = %v, want ErrUserExists", err)
+	}
+	u, _ := users.Lookup(10)
+	if u.Role != models.RoleAdmin {
+		t.Fatalf("peer admin demoted via Add: role=%q", u.Role)
+	}
+	if u.Name != "Peer" || u.AddedBy == nil || *u.AddedBy != 1 {
+		t.Fatalf("row rewritten via Add: name=%q added_by=%v", u.Name, u.AddedBy)
+	}
+}
+
+// TestAddRefusesDisabledUser: /adduser used to clear disabled_at,
+// un-banning the target without the /users reinstate checks.
+func TestAddRefusesDisabledUser(t *testing.T) {
+	users, _ := newTestUsers(t)
+	_ = users.SeedSuperadmin(1)
+	_ = users.Add(10, models.RoleUser, "A", 1)
+	_ = users.Promote(10, 1)
+	if err := users.SoftDelete(10); err != nil {
+		t.Fatalf("softdelete: %v", err)
+	}
+
+	if err := users.Add(10, models.RoleUser, "Back", 20); !errors.Is(err, ErrUserExists) {
+		t.Fatalf("Add(disabled) err = %v, want ErrUserExists", err)
+	}
+	u, _ := users.Lookup(10)
+	if u.IsActive() {
+		t.Fatalf("disabled row re-enabled via Add")
+	}
+	if u.Role != models.RoleAdmin {
+		t.Fatalf("disabled admin's role rewritten via Add: %q", u.Role)
+	}
+}
+
+func TestAddRefusesExistingActiveUser(t *testing.T) {
+	users, _ := newTestUsers(t)
+	_ = users.SeedSuperadmin(1)
+	if err := users.Add(10, models.RoleUser, "A", 1); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if err := users.Add(10, models.RoleUser, "B", 2); !errors.Is(err, ErrUserExists) {
+		t.Fatalf("second Add err = %v, want ErrUserExists", err)
+	}
+	if u, _ := users.Lookup(10); u.Name != "A" {
+		t.Fatalf("name overwritten: %q", u.Name)
+	}
+}

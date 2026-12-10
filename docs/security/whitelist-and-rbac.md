@@ -136,8 +136,17 @@ browser), then confirm.
 
 ### Re-add
 
-Just `/adduser <id>` them again. The row is un-disabled
-(`disabled_at` cleared) and their role set per the add flow.
+`/adduser` only creates new accounts. For an ID that already has a
+row (active or disabled) it refuses and points at the right tool:
+
+- banned / removed → **Reinstate** in the `/users` browser (same
+  rules as remove: admin may reinstate `role=user`, superadmin any
+  non-superadmin).
+- role change → `/promote` / `/demote`.
+
+`/adduser` used to upsert `role=user, disabled_at=NULL`, which let
+any admin demote a peer admin or un-ban someone outside these
+checks.
 
 ### Ban (escalation)
 

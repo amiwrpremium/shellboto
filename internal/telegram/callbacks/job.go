@@ -8,7 +8,6 @@ import (
 	tgm "github.com/go-telegram/bot/models"
 
 	dbm "github.com/amiwrpremium/shellboto/internal/db/models"
-	"github.com/amiwrpremium/shellboto/internal/shell"
 	"github.com/amiwrpremium/shellboto/internal/telegram/common"
 	"github.com/amiwrpremium/shellboto/internal/telegram/deps"
 )
@@ -23,8 +22,11 @@ func HandleJob(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.CallbackQuery,
 			return
 		}
 		action := parts[1]
-		s, err := d.Shells.Get(u.TelegramID, shell.SpawnOpts{})
-		if err != nil || s.Current() == nil {
+		// Lookup, never Get: a button tap must not spawn a shell. With
+		// no live shell, Get would spawn one with zero SpawnOpts (root),
+		// and later commands would reuse it.
+		s := d.Shells.Lookup(u.TelegramID)
+		if s == nil || s.Current() == nil {
 			common.AnswerCallback(ctx, b, cb.ID, "no active command", false)
 			return
 		}

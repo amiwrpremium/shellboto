@@ -44,6 +44,11 @@ var patterns = []pattern{
 	{regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), "[REDACTED-AWS-KEY]"},
 	{regexp.MustCompile(`\b(sk|pk|rk)_(live|test)_[A-Za-z0-9]{24,}\b`), "[REDACTED-STRIPE]"},
 	{regexp.MustCompile(`\bxox[abopsr]-[A-Za-z0-9-]{10,}\b`), "[REDACTED-SLACK]"},
+	// Telegram bot tokens (`<bot id>:<~35-char secret>`), including the
+	// `bot<TOKEN>` form embedded in Bot API URLs — hence no leading \b.
+	// Leftmost-first matching starts at the first digit of the id, so
+	// the whole id is consumed.
+	{regexp.MustCompile(`[0-9]{6,}:[A-Za-z0-9_-]{30,}`), "[REDACTED-TG-TOKEN]"},
 
 	// mysql-style `-ppassword` single token (run AFTER GH-style literal
 	// tokens so it doesn't catch those). We only redact when the string

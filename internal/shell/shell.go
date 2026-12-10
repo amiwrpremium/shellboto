@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -162,6 +163,12 @@ type Shell struct {
 	// creation time. 0 = unlimited.
 	maxOutputBytes int
 
+	// creds is a copy of the credentials bash was spawned with; nil
+	// means the bot's own (root). Manager.Get compares it against the
+	// caller's SpawnOpts so a shell is never reused across privilege
+	// levels.
+	creds *syscall.Credential
+
 	log *zap.Logger
 }
 
@@ -177,6 +184,29 @@ func (s *Shell) LastActivity() time.Time  { return time.Unix(0, s.lastAct.Load()
 func (s *Shell) Current() *Job            { return s.current.Load() }
 func (s *Shell) DeathCh() <-chan struct{} { return s.deathCh }
 func (s *Shell) IsDead() bool             { return s.dead.Load() }
+
+// Creds returns a copy of the credentials bash runs with, or nil when
+// it runs with the bot's own (root). File uploads into this shell's cwd
+// must be written with these credentials.
+func (s *Shell) Creds() *syscall.Credential { return copyCreds(s.creds) }
+
+func copyCreds(c *syscall.Credential) *syscall.Credential {
+	if c == nil {
+		return nil
+	}
+	cp := *c
+	cp.Groups = slices.Clone(c.Groups)
+	return &cp
+}
+
+// sameCreds reports whether a and b grant the same identity.
+func sameCreds(a, b *syscall.Credential) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Uid == b.Uid && a.Gid == b.Gid &&
+		a.NoSetGroups == b.NoSetGroups && slices.Equal(a.Groups, b.Groups)
+}
 
 // Run writes cmd to the pty. Returns a Job whose Done fires with the
 // exit code when bash's PROMPT_COMMAND emits `done:<exit>` on the
@@ -345,6 +375,7 @@ func spawn(userID int64, log *zap.Logger, opts SpawnOpts) (*Shell, error) {
 		pty:     p,
 		ctrl:    ctrlR,
 		nonce:   nonce,
+		creds:   copyCreds(opts.Creds),
 		deathCh: make(chan struct{}),
 		ready:   make(chan struct{}),
 		log:     log.With(zap.Int64("user_id", userID), zap.Int("bash_pid", cmd.Process.Pid)),
@@ -606,31 +637,78 @@ func (m *Manager) reapIdle() {
 }
 
 // Get returns (or lazily spawns) the shell for userID. When a new shell
-// is spawned, `opts` determines its credentials / cwd / env. Once a shell
-// exists for this user, opts is ignored for subsequent Get calls (the
-// existing shell is returned). Use Reset() to drop a shell so the next
-// Get respawns with fresh opts.
+// is spawned, `opts` determines its credentials / cwd / env. An existing
+// live shell is returned only if it runs with the same credentials as
+// opts.Creds; otherwise it is torn down (shell-gone hook fires) and a
+// fresh one is spawned. Dir / Env of an existing shell are not compared.
+// Use Reset() to force a respawn.
+//
+// Paths that only inspect or signal a shell must use Lookup instead:
+// spawning from there would create a shell nobody asked for.
 func (m *Manager) Get(userID int64, opts SpawnOpts) (*Shell, error) {
-	m.mu.Lock()
-	s, ok := m.shells[userID]
-	if ok && !s.IsDead() {
-		m.mu.Unlock()
+	if s := m.liveMatching(userID, opts.Creds); s != nil {
 		return s, nil
 	}
-	m.mu.Unlock()
 	ns, err := spawn(userID, m.log, opts)
 	if err != nil {
 		return nil, err
 	}
 	ns.maxOutputBytes = m.maxOutputBytes
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if prev, ok := m.shells[userID]; ok && !prev.IsDead() {
+	prev, ok := m.shells[userID]
+	if ok && !prev.IsDead() && sameCreds(prev.creds, opts.Creds) {
+		// Lost a spawn race to an identical shell; keep the winner.
+		m.mu.Unlock()
 		ns.Close()
 		return prev, nil
 	}
 	m.shells[userID] = ns
+	m.mu.Unlock()
+	if ok && !prev.IsDead() {
+		m.retire(userID, prev)
+	}
 	return ns, nil
+}
+
+// Lookup returns userID's live shell, or nil. It never spawns.
+func (m *Manager) Lookup(userID int64) *Shell {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s, ok := m.shells[userID]; ok && !s.IsDead() {
+		return s
+	}
+	return nil
+}
+
+// liveMatching returns userID's live shell if it was spawned with creds.
+// A live shell with different credentials (e.g. a root shell left over
+// after the user was demoted) is evicted and closed.
+func (m *Manager) liveMatching(userID int64, creds *syscall.Credential) *Shell {
+	m.mu.Lock()
+	s, ok := m.shells[userID]
+	if !ok || s.IsDead() {
+		m.mu.Unlock()
+		return nil
+	}
+	if sameCreds(s.creds, creds) {
+		m.mu.Unlock()
+		return s
+	}
+	delete(m.shells, userID)
+	m.mu.Unlock()
+	m.retire(userID, s)
+	return nil
+}
+
+// retire closes a shell that was replaced because its credentials no
+// longer match the caller's role. Must be called without m.mu held.
+func (m *Manager) retire(userID int64, s *Shell) {
+	m.log.Warn("closing shell spawned with different credentials than caller's role",
+		zap.Int64("user_id", userID))
+	s.Close()
+	if m.shellGoneHook != nil {
+		m.shellGoneHook(userID)
+	}
 }
 
 func (m *Manager) Reset(userID int64) {

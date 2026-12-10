@@ -17,9 +17,9 @@ import (
 // HandleStatus: /status reports whether a command is running + runtime.
 func HandleStatus(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.Update, *dbm.User) {
 	return func(ctx context.Context, b *bot.Bot, update *tgm.Update, u *dbm.User) {
-		s, err := d.Shells.Get(u.TelegramID, ShellOptsFor(d, u))
-		if err != nil {
-			common.Reply(ctx, b, update.Message.Chat.ID, "no shell")
+		s := d.Shells.Lookup(u.TelegramID)
+		if s == nil {
+			common.Reply(ctx, b, update.Message.Chat.ID, "no shell running — send a command to start one")
 			return
 		}
 		j := s.Current()
