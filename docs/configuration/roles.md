@@ -30,8 +30,8 @@ superadmin (you) and user (everyone else).
 | `/deluser <id>` (users only) | ❌ | ✅ | ✅ |
 | `/deluser <id>` (admins) | ❌ | ❌ | ✅ |
 | `/audit [N]` (everyone's audit) | ❌ | ✅ | ✅ |
-| `/audit-out <id>` (fetch output) | ❌ | ✅ | ✅ |
-| `/audit-verify` (run chain walker) | ❌ | ✅ | ✅ |
+| `/audit_out <id>` (fetch output) | ❌ | ✅ | ✅ |
+| `/audit_verify` (run chain walker) | ❌ | ✅ | ✅ |
 | `/role <id> admin` (promote user) | ❌ | ❌* | ✅ |
 | `/role <id> user` (demote admin) | ❌ | ❌** | ✅ |
 

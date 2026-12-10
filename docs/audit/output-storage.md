@@ -53,7 +53,7 @@ sudo sqlite3 /var/lib/shellboto/state.db \
 or from Telegram (admin+):
 
 ```
-/audit-out 1234
+/audit_out 1234
 ```
 
 The bot decompresses and shows the text (or uploads as

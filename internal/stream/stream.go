@@ -73,7 +73,7 @@ func New(b *bot.Bot, cfg Config, log *zap.Logger) *Streamer {
 
 // ActionLoop sends `action` immediately, then refreshes every ~4s until ctx
 // cancels. Exposed so command handlers can show the "sending a file" status
-// during /get and /audit-out transfers.
+// during /get and /audit_out transfers.
 func (s *Streamer) ActionLoop(ctx context.Context, chatID int64, action models.ChatAction) {
 	send := func() {
 		_, _ = s.b.SendChatAction(ctx, &bot.SendChatActionParams{

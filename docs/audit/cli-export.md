@@ -78,7 +78,7 @@ sudo sqlite3 /var/lib/shellboto/state.db \
     "SELECT blob FROM audit_outputs WHERE audit_event_id = 1234;" | zcat
 
 # Or from Telegram (admin+):
-/audit-out 1234
+/audit_out 1234
 ```
 
 Dumping all blobs en masse is a bad idea (privacy + size). If you

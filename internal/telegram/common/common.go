@@ -77,10 +77,11 @@ func Truncate(s string, n int) string {
 	return s[:n] + "…"
 }
 
-// ParseIntArg reads the first whitespace-separated arg after `cmd`, returns
-// `def` if missing or invalid. Clamps at 200 as a safety cap.
-func ParseIntArg(text, cmd string, def int) int {
-	p := strings.Fields(strings.TrimPrefix(text, cmd))
+// ParseIntArg reads the first whitespace-separated arg after the leading
+// command word (see CommandArgs), returns `def` if missing or invalid.
+// Clamps at 200 as a safety cap.
+func ParseIntArg(text string, def int) int {
+	p := strings.Fields(CommandArgs(text))
 	if len(p) == 0 {
 		return def
 	}

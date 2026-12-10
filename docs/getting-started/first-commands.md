@@ -150,9 +150,9 @@ If you're superadmin (you are after install):
 - `/deluser <telegram_id>` — remove someone. Their shell is
   auto-closed if they had one.
 - `/audit [N]` — last N audit events across all users (default 20).
-- `/audit-out <id>` — fetch the captured output for a single audit
+- `/audit_out <id>` — fetch the captured output for a single audit
   event (gzipped → decompressed → sent as text or `output.txt`).
-- `/audit-verify` — walk the hash chain, report any break.
+- `/audit_verify` — walk the hash chain, report any break.
 
 Superadmin-only:
 

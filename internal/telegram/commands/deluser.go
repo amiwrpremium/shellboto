@@ -23,7 +23,7 @@ func HandleDelUser(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.Update, *d
 		if !RequireAdmin(ctx, b, update, u) {
 			return
 		}
-		parts := strings.Fields(TrimCmdArg(update.Message.Text, "/deluser"))
+		parts := strings.Fields(common.CommandArgs(update.Message.Text))
 		if len(parts) != 1 {
 			common.Reply(ctx, b, update.Message.Chat.ID, "usage: /deluser <telegram_id>")
 			return

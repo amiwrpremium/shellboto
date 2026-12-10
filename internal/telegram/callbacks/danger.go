@@ -14,9 +14,10 @@ import (
 	"github.com/amiwrpremium/shellboto/internal/telegram/deps"
 	"github.com/amiwrpremium/shellboto/internal/telegram/flows"
 	"github.com/amiwrpremium/shellboto/internal/telegram/middleware"
+	ns "github.com/amiwrpremium/shellboto/internal/telegram/namespaces"
 )
 
-// HandleDanger handles `dc:y:<tok>` (run) and `dc:c:<tok>` (cancel) from
+// HandleDanger handles `dc:y:<tok>` (run) and `dc:n:<tok>` (cancel) from
 // the danger confirm warning. The inline button is the only path to
 // confirm — the `/confirm <token>` text fallback was removed so the
 // token never appears in plaintext message history.
@@ -31,13 +32,13 @@ func HandleDanger(d *deps.Deps) func(context.Context, *bot.Bot, *tgm.CallbackQue
 		chatID, msgID := common.CallbackMessageRef(cb)
 		uid := u.TelegramID
 
-		if action == "c" { // cancel
+		if action == string(ns.No) {
 			d.Confirm.Claim(uid, token)
 			common.AnswerCallback(ctx, b, cb.ID, "canceled", false)
 			common.EditCallbackMessage(ctx, b, chatID, msgID, "✖ canceled")
 			return
 		}
-		if action != "y" { // only "run" remains
+		if action != string(ns.Yes) { // only "run" remains
 			common.AnswerCallback(ctx, b, cb.ID, "unknown action", false)
 			return
 		}

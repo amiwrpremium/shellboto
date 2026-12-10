@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-telegram/bot"
@@ -351,7 +350,7 @@ func BanUser(ctx context.Context, d *deps.Deps, b *bot.Bot, chatID int64, u *dbm
 }
 
 // WithUploadIndicator keeps the "sending a file" chat action alive while
-// fn runs. Used by /get and /audit-out so users see a status during
+// fn runs. Used by /get and /audit_out so users see a status during
 // multi-MB transfers.
 func WithUploadIndicator(ctx context.Context, d *deps.Deps, chatID int64, fn func() error) error {
 	ictx, cancel := context.WithCancel(ctx)
@@ -379,9 +378,4 @@ func ShellCwd(pid int) (string, error) {
 		return "", fmt.Errorf("read cwd for pid %d: %w", pid, err)
 	}
 	return cwd, nil
-}
-
-// TrimCmdArg strips the leading command word (e.g. "/get") off the text.
-func TrimCmdArg(text, cmd string) string {
-	return strings.TrimSpace(strings.TrimPrefix(text, cmd))
 }

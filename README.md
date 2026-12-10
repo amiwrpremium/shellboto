@@ -104,7 +104,7 @@ Use SSH when you need full TTY (`vim`, `top`), port forwards, X11, or `scp` of g
 
 Everyone: `plain text`, `/cancel`, `/kill`, `/status`, `/reset`, `/auditme`, `/start`, `/help`.
 
-Admin+ only: `/users`, `/adduser <id> [user|admin]`, `/deluser <id>`, `/audit [N]`, `/audit-out <id>`.
+Admin+ only: `/users`, `/adduser <id> [user|admin]`, `/deluser <id>`, `/audit [N]`, `/audit_out <id>`.
 
 Superadmin only: `/role <id> <user|admin>`.
 
@@ -309,7 +309,7 @@ attacker who edits or deletes rows in the DB breaks the chain; an admin
 can detect that with:
 
 ```
-/audit-verify
+/audit_verify
 ```
 
 Output is either `✅ audit chain OK — N rows verified.` or

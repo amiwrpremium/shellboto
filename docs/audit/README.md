@@ -41,7 +41,7 @@ shellboto audit verify
 
 # Fetch the captured output for event 1234:
 shellboto audit search --limit 1 --id 1234   # see the row
-# then from Telegram (admin+): /audit-out 1234
+# then from Telegram (admin+): /audit_out 1234
 ```
 
 ## Read next

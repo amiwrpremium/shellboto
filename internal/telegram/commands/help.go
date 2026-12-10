@@ -30,8 +30,8 @@ admin+:
 /demote       — pick an admin to demote
 /get <path>   — download file from VPS (bot reads as root, so gated to admin+)
 /audit [N]    — recent audit rows
-/audit-out <id> — fetch stored output for audit row
-/audit-verify — scan the hash chain for tampering`
+/audit_out <id> — fetch stored output for audit row
+/audit_verify — scan the hash chain for tampering`
 
 const helpUpload = `
 

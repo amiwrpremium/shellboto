@@ -222,7 +222,7 @@ for response.
 From Telegram (admin+):
 
 ```
-/audit-verify
+/audit_verify
 ```
 
 ## Read next
