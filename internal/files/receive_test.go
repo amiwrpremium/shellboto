@@ -125,8 +125,12 @@ func TestReceiveWithCredsWritesFile(t *testing.T) {
 	if got, _ := os.ReadFile(dest); string(got) != "hello" {
 		t.Fatalf("content = %q", got)
 	}
-	if st, err := os.Stat(filepath.Join(cwd, "new")); err != nil || st.Mode().Perm() != 0o755 {
-		t.Fatalf("created dir mode = %v, err %v; want 0755", st.Mode().Perm(), err)
+	st, err := os.Stat(filepath.Join(cwd, "new"))
+	if err != nil {
+		t.Fatalf("stat created dir: %v", err)
+	}
+	if st.Mode().Perm() != 0o755 {
+		t.Fatalf("created dir mode = %v, want 0755", st.Mode().Perm())
 	}
 }
 
@@ -204,9 +208,8 @@ func TestReceiveWithUnprivilegedCredsCannotTouchRootFiles(t *testing.T) {
 	if got, _ := os.ReadFile(victim); string(got) != string(orig) {
 		t.Fatalf("root-owned file modified: %q", got)
 	}
-	st, _ := os.Stat(victim)
-	if sys := st.Sys().(*syscall.Stat_t); sys.Uid != 0 {
-		t.Fatalf("root-owned file re-owned to uid %d", sys.Uid)
+	if uid, _ := ownerOf(t, victim); uid != 0 {
+		t.Fatalf("root-owned file re-owned to uid %d", uid)
 	}
 	if _, _, err := Receive(context.Background(), b, &models.Document{FileID: "fid", FileName: "ld.so.preload"}, "", cwd, creds); err == nil {
 		t.Fatalf("unprivileged upload created a file in a root-owned dir")
@@ -227,10 +230,19 @@ func TestReceiveWithUnprivilegedCredsCannotTouchRootFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upload into user-owned dir: %v", err)
 	}
-	st, _ = os.Stat(dest)
-	if sys := st.Sys().(*syscall.Stat_t); sys.Uid != nobody || sys.Gid != nobody {
-		t.Fatalf("uploaded file owned by %d:%d, want %d:%d", sys.Uid, sys.Gid, nobody, nobody)
+	if uid, gid := ownerOf(t, dest); uid != nobody || gid != nobody {
+		t.Fatalf("uploaded file owned by %d:%d, want %d:%d", uid, gid, nobody, nobody)
 	}
+}
+
+func ownerOf(t *testing.T, path string) (uid, gid uint32) {
+	t.Helper()
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat %s: %v", path, err)
+	}
+	sys := st.Sys().(*syscall.Stat_t)
+	return sys.Uid, sys.Gid
 }
 
 func requireBash(t *testing.T) {
