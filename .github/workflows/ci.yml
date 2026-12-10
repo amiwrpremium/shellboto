@@ -171,7 +171,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: goreleaser/goreleaser-action@v7
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           # Pinned (not `latest`) so a new goreleaser release can't turn
           # this check red overnight; keep in sync with release.yml.
@@ -181,7 +181,7 @@ jobs:
       # it through the DB-touching CLI paths. Catches a release binary
       # that compiles but can't open its database.
       - name: goreleaser build (snapshot, this runner's target)
-        uses: goreleaser/goreleaser-action@v7
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.6
           args: build --snapshot --clean --single-target --id shellboto --output dist/shellboto-smoke
