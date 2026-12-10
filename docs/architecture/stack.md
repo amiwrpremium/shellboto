@@ -5,10 +5,17 @@
 - **Go 1.26+.** `go.mod` declares `go 1.26.0` (the minimum) and pins
   `toolchain go1.27.5`, which CI, the vuln scan and releases build with.
 - **Pure Go; CGO disabled.** `.goreleaser.yaml` sets
-  `CGO_ENABLED=0` for every build target. SQLite uses
+  `CGO_ENABLED=0` for every build target. SQLite goes through the
+  `github.com/glebarez/sqlite` GORM driver, which runs on
   `modernc.org/sqlite` (a CGO-free transpiled port), not
   `mattn/go-sqlite3`. Result: one static binary, no glibc
   dependency, copies to any Linux host.
+- **The no-CGO build is tested, not assumed.** A cgo-only package
+  still *compiles* with `CGO_ENABLED=0`; mattn's driver, for one,
+  builds a stub whose every `Open` fails at runtime. v0.1.0–v0.1.3
+  shipped that way. CI now runs the test suite a second time with
+  `CGO_ENABLED=0`, and builds the release binary with goreleaser and
+  drives it against a fresh DB (`scripts/smoke-db.sh`).
 - **Linux + macOS cross-compile.** Release matrix:
   `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`.
   macOS builds run the CLI subcommands but not the full bot (the
@@ -20,7 +27,7 @@
 - **Make.** `Makefile` targets: `build`, `build-stripped`, `test`,
   `fmt`, `lint`, `vet`, `vuln`, `version`, `tarball`, `clean`,
   `help`, `help-cli`, `hooks-install`, `hooks-uninstall`,
-  `release-snapshot`, `release-check`, plus `install`, `uninstall`,
+  `release-snapshot`, `release-check`, `smoke`, plus `install`, `uninstall`,
   `rollback` shims.
 - **goreleaser.** Cross-platform builds, .deb/.rpm (via embedded
   nfpm), Homebrew tap cask, CycloneDX SBOMs via syft, checksums,
@@ -33,13 +40,14 @@
 
 | Module | Why | Pinned at |
 |--------|-----|-----------|
-| `gorm.io/gorm` | ORM for SQLite: migrations, simple queries, transaction wrapper | `v1.32.1` |
-| `gorm.io/driver/sqlite` | GORM ↔ modernc SQLite bridge | `v1.6.0` |
-| `modernc.org/sqlite` | Pure-Go SQLite (transitive via the driver) | driver's lockfile |
+| `gorm.io/gorm` | ORM for SQLite: migrations, simple queries, transaction wrapper | `v1.31.2` |
+| `github.com/glebarez/sqlite` | GORM dialector for SQLite without CGO | `v1.11.0` |
+| `github.com/glebarez/go-sqlite` | `database/sql` driver over modernc (pinned up from the dialector's default for a newer SQLite) | `v1.23.0` |
+| `modernc.org/sqlite` | Pure-Go SQLite (transitive via the driver) | `v1.55.0` |
 | `github.com/creack/pty` | Allocate pseudo-terminal, set window size, get fd | `v1.1.24` |
-| `github.com/go-telegram/bot` | Telegram Bot API client: long poll, typed updates, inline keyboards | `v1.20.0` |
-| `go.uber.org/zap` | Structured logging (JSON under systemd, console for dev) | `v1.27.1` |
-| `golang.org/x/sys` | `syscall.Credential`, ioctls (TIOCGPGRP for pgid lookup), pty resize | `v0.43.0` |
+| `github.com/go-telegram/bot` | Telegram Bot API client: long poll, typed updates, inline keyboards | `v1.31.1` |
+| `go.uber.org/zap` | Structured logging (JSON under systemd, console for dev) | `v1.28.0` |
+| `golang.org/x/sys` | `syscall.Credential`, ioctls (TIOCGPGRP for pgid lookup), pty resize | `v0.51.0` |
 | `github.com/BurntSushi/toml` | TOML config parser | `v1.6.0` |
 | `gopkg.in/yaml.v3` | YAML config parser | `v3.0.1` |
 | (std `encoding/json`) | JSON config parser | stdlib |
@@ -52,7 +60,12 @@
 - **`modernc.org/sqlite` over `mattn/go-sqlite3`.** No CGO. The
   binary cross-compiles without a C toolchain per target. Perf is
   slightly worse for very write-heavy workloads, but we insert
-  O(commands-per-minute) — nowhere near where it matters.
+  O(commands-per-minute) — nowhere near where it matters. Note
+  that `gorm.io/driver/sqlite` (the "official" GORM driver) is
+  mattn underneath, so it is not an option. `glebarez/sqlite`
+  writes `time.Time` columns in the same text format mattn does,
+  so a DB created by an older cgo build opens unchanged and its
+  audit hash chain still verifies.
 - **`go-telegram/bot` over `go-telegram-bot-api/telegram-bot-api`.**
   The latter is inactive; the former is actively maintained, types
   all the Bot API's inline-keyboard shapes, and has context.Context
@@ -74,7 +87,9 @@
   (chmod 0600 on open).
 - **Two tables:** `users` (whitelist + role + promoted_by) and
   `audit_events` (every interesting event, hash-chained).
-- **WAL mode** via the modernc driver's default PRAGMAs.
+- **WAL mode**, set explicitly by `db.Open` along with
+  `synchronous=NORMAL`, `foreign_keys=ON` and `busy_timeout=5000`
+  (plain `PRAGMA` statements, not driver-specific DSN params).
 - **Instance lock** — `flock(LOCK_EX)` on
   `/var/lib/shellboto/shellboto.lock` prevents two shellboto
   processes from racing on the audit chain.

@@ -123,7 +123,7 @@ Tag protection restricts `v*` pushes to admins only. If you're an
 admin and need to ship now without waiting for release-please:
 
 ```bash
-make release-check              # lint + test + vet + vuln + goreleaser check
+make release-check              # lint + test + vet + vuln + smoke + goreleaser check
 git tag -a v0.1.0 -m "v0.1.0"
 git push origin v0.1.0
 ```

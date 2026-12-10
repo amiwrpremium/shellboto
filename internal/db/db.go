@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"gorm.io/driver/sqlite"
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -35,10 +35,17 @@ func Open(path string) (*gorm.DB, error) {
 	oldMask := syscall.Umask(0o177)
 	defer syscall.Umask(oldMask)
 
-	// Clean URI DSN with no driver-specific query params.
-	// Pragmas below are applied via db.Exec so they work under both
-	// mattn/go-sqlite3 (`_foreign_keys=on`) and modernc/sqlite
-	// (`_pragma=foreign_keys(ON)`) drivers without DSN divergence.
+	// The driver is github.com/glebarez/sqlite, a GORM dialector over
+	// modernc.org/sqlite (SQLite transpiled to Go). It needs no cgo, so
+	// the CGO_ENABLED=0 release builds can open the DB; mattn/go-sqlite3
+	// compiles to a stub without cgo and fails every Open. It writes
+	// time.Time in the same text format mattn did, so existing DBs and
+	// their audit hash chains carry over unchanged.
+	//
+	// Clean URI DSN with no driver-specific query params. Pragmas
+	// below are applied via db.Exec rather than DSN params, which
+	// differ between drivers (`_foreign_keys=on` vs
+	// `_pragma=foreign_keys(1)`) and would silently no-op on a swap.
 	dsn := "file:" + path
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),

@@ -97,7 +97,7 @@ If release-please is wedged and you need to ship now, and you're
 a repo admin:
 
 ```bash
-make release-check          # lint + test + vet + vuln + goreleaser check
+make release-check          # lint + test + vet + vuln + smoke + goreleaser check
 git tag -a v0.2.0 -m "v0.2.0"
 git push origin v0.2.0
 ```
