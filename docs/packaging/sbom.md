@@ -26,8 +26,12 @@ goreleaser configures:
 sboms:
   - artifacts: archive
     cmd: syft
-    args: ["$artifact", "--output", "cyclonedx-json=$document"]
+    args: ["$artifact", "--output", "cyclonedx-json=$document", "--enrich", "all"]
 ```
+
+(goreleaser's default is SPDX; the explicit `args` select
+CycloneDX. Releases up to v0.1.3 shipped SPDX JSON because these
+`args` were missing.)
 
 One SBOM per archive. Artifact names:
 
@@ -42,7 +46,8 @@ Attached to the GitHub Release like any other artifact.
 
 ## Installing syft
 
-`scripts/install-dev-tools.sh` includes syft. Manually:
+`release.yml` installs it with `anchore/sbom-action/download-syft`.
+Locally (it's only needed for `make release-snapshot`):
 
 ```bash
 curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin

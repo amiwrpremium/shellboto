@@ -19,10 +19,6 @@ version: 2
 
 project_name: shellboto
 
-before:
-  hooks:
-    - go mod tidy
-
 builds:
   - id: shellboto
     main: ./cmd/shellboto
@@ -64,6 +60,11 @@ archives:
 nfpms:
   - id: shellboto
     package_name: shellboto
+    # The packaged unit (deploy/shellboto.service), install.sh,
+    # rollback.sh, uninstall.sh and the OpenRC/runit/s6 scripts all run
+    # /usr/local/bin/shellboto. nfpm's default is /usr/bin, which left
+    # .deb/.rpm installs (<= 0.1.3) with a unit that could not start.
+    bindir: /usr/local/bin
     vendor: amiwrpremium
     homepage: https://github.com/amiwrpremium/shellboto
     maintainer: amiwrpremium <amiwrpremium@gmail.com>
@@ -109,8 +110,14 @@ checksum:
   name_template: "checksums.txt"
   algorithm: sha256
 
+# CycloneDX JSON, one per archive. goreleaser's default would be SPDX
+# (`spdx-json`); the docs and downstream tooling (Grype,
+# Dependency-Track) expect CycloneDX. `--enrich all` matches
+# goreleaser's default enrichment.
 sboms:
   - artifacts: archive
+    cmd: syft
+    args: ["$artifact", "--output", "cyclonedx-json=$document", "--enrich", "all"]
 
 # Homebrew tap publication: a Cask pushed to Casks/ in
 # amiwrpremium/homebrew-tap. Needs the HOMEBREW_TAP_GITHUB_TOKEN repo

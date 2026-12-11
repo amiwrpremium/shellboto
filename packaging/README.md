@@ -42,9 +42,15 @@ into the live config paths on fresh installs, and runs `systemctl
 daemon-reload`. Does NOT start the service (env placeholders need
 filling first).
 
-`preremove.sh` stops + disables the unit before removal. Preserves
-`/etc/shellboto/env` and `/var/lib/shellboto/` (audit DB) so re-install
-keeps history.
+On an upgrade, `postinstall.sh` restarts a running service onto the
+new binary instead (unless the upgrade runs from a shell the bot
+spawned, where a restart would kill the package manager; then it says
+to restart afterwards).
+
+`preremove.sh` disables + stops the unit on a real removal only; on an
+upgrade it does nothing. (Packages up to 0.1.3 disabled the service on
+every upgrade.) Preserves `/etc/shellboto/env` and
+`/var/lib/shellboto/` (audit DB) so re-install keeps history.
 
 ## Inspecting local artifacts
 
@@ -66,9 +72,11 @@ files are ready to drop into whichever you choose.
 
 The `homebrew_casks:` block in `.goreleaser.yaml` pushes
 `Casks/shellboto.rb` to `amiwrpremium/homebrew-tap` on each release,
-**if** the `HOMEBREW_TAP_GITHUB_TOKEN` repo secret is set with
-`repo` scope on the tap repo. Without the secret, the rest of the release still
-completes; only the tap push is skipped.
+using the `HOMEBREW_TAP_GITHUB_TOKEN` repo secret (fine-grained PAT,
+Contents: read/write on the tap repo). The secret is required:
+`release.yml` checks it before goreleaser publishes anything, because
+a missing or expired token fails the cask push *after* the GitHub
+Release is already public.
 
 shellboto is Linux-first; the cask installs on macOS but runtime
 features that depend on Linux-specific syscalls (non-root shell
