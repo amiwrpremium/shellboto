@@ -8,11 +8,12 @@ This doc is a pointer + quick rationale.
 
 ## Why there's a separate doc
 
-Branch protection, required status checks, tag protection,
-dependabot alerts, secret-scan push-protection, and the Homebrew
-tap secret are all **operator decisions**. They differ by
-deployment, can't be version-controlled as code (GitHub's API
-surface is inconsistent), and are set once at repo creation.
+Rulesets (branch + tag), required status checks, dependabot
+alerts, secret-scan push-protection, and the release secrets are all
+**operator decisions**. They differ by deployment and live in GitHub
+rather than in this repo. Rulesets can be inspected and exported as
+JSON (`gh api repos/<owner>/<repo>/rulesets/<id>`), but nothing here
+applies them for you.
 
 `.github/SETTINGS.md` walks through the clicks. `docs/` just
 reminds you to do it.
@@ -22,54 +23,59 @@ reminds you to do it.
 1. **Create the repo** (private at first; flip to public when
    ready). Don't let GitHub add a README / gitignore / license —
    they collide with the local ones.
-2. **Branches → Add rule for `master`**:
-   - Require a PR before merging.
-   - Require status checks (see
-     [ci.md](ci.md#status-check-names) for names).
+2. **Rules → Rulesets → `master-protection`** (default branch):
+   - Require a PR before merging; squash only.
+   - Require status checks, branches up to date (see
+     [ci.md](ci.md#required-status-checks) for the exact names).
    - Require linear history (matches our squash-merge policy).
    - No force-push, no delete.
-3. **Tags → Protected tags pattern `v*`** — admins only. Prevents
-   accidental `git push origin v1.0.0` from contributors;
-   release-please's workflow token still works.
+3. **Rules → Rulesets → `release-tags`** (`refs/tags/v*`): no
+   deletion, update or force-push of release tags. Creation is not
+   restricted yet; add "Restrict creations" with an admin bypass
+   before adding collaborators (release-please tags as the owner via
+   its PAT, so it keeps working).
 4. **Code security**:
    - Dependabot alerts ON.
    - Dependabot security updates ON.
    - Secret scanning ON.
    - Push protection ON.
 5. **Actions → General**:
-   - "Read and write permissions" (release-please needs it).
-   - "Allow GitHub Actions to create and approve pull requests"
-     (release-please + dependabot open PRs).
+   - Workflow permissions: **read-only** default. Each workflow
+     declares what it needs.
+   - "Allow GitHub Actions to create and approve pull requests":
+     **off** (release-please uses its own PAT; Dependabot doesn't
+     go through Actions).
 6. **Pull Requests**:
    - Squash-only (disable merge commits + rebase-merge).
    - "Pull request title and description" as default commit
      message.
    - Allow auto-merge (for dependabot-auto-merge.yml).
    - Auto-delete head branches.
-7. **Optional: Homebrew tap secret**:
-   - Create the `amiwrpremium/homebrew-tap` repo (empty,
-     public).
-   - Generate a fine-grained PAT: Contents: R/W on that one
-     repo, no other perms.
-   - Paste as `HOMEBREW_TAP_GITHUB_TOKEN` secret on shellboto.
-   - Rotate before the PAT expires.
+7. **Release secrets** (both fine-grained PATs, both expire):
+   - `RELEASE_PLEASE_TOKEN` — this repo only; Contents, Pull
+     requests, Issues, Workflows: read/write.
+   - `HOMEBREW_TAP_GITHUB_TOKEN` — `amiwrpremium/homebrew-tap`
+     only; Contents: read/write.
+   - Rotation:
+     [../runbooks/release-token-expired.md](../runbooks/release-token-expired.md).
+     The weekly `scheduled.yml` run warns three weeks ahead.
 
 ## Why each matters
 
 - **Branch protection** keeps `master` shippable. Every commit
   there has passed CI.
-- **Tag protection** keeps the release path gate-kept — only
-  admins or the workflow can push a `v*` tag, and tagging is
-  what triggers a release.
+- **Tag ruleset** keeps published release tags immutable. Tagging
+  is what triggers a release, so restrict tag *creation* too once
+  anyone besides the owner has write access.
 - **Dependabot** + **security updates** keep dependencies
   patched. Auto-merge handles patch-only; humans review
   minor/major.
 - **Secret scanning** + **push protection** catch accidental
   secret commits at push time (belt-and-braces alongside our
   local gitleaks hook).
-- **Workflow permissions + allow-PR** let release-please +
-  dependabot open their PRs without us manually granting on
-  every run.
+- **Read-only default workflow permissions** limit what a
+  compromised action could do with `GITHUB_TOKEN`; workflows that
+  need more ask for it explicitly.
 - **Squash-only merges** keep history linear; Conventional
   Commits map 1:1 with merges.
 
@@ -90,9 +96,12 @@ If you want signed commits on `master`:
 
 - Configure GPG / SSH signing locally (`git config commit.gpgsign
   true` + key).
-- In branch protection for `master`, tick "Require signed commits."
-- Make sure release-please's bot commits are signed too — that's
-  done via the `sign-commits` input on the action.
+- In the `master-protection` ruleset, enable "Require signed
+  commits."
+- release-please creates its commits through the GitHub API as the
+  PAT's owner, and the action has no signing input. To satisfy a
+  signed-commit rule, switch release-please to a GitHub App token
+  (App-created API commits are signed by GitHub).
 
 ## Read next
 

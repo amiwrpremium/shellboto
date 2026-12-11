@@ -108,10 +108,11 @@ You don't tag by hand; you merge a PR.
    - `linux/amd64` + `linux/arm64` + `darwin/*` binaries + tarballs
    - `.deb` and `.rpm` packages for Linux
    - Homebrew cask pushed to `amiwrpremium/homebrew-tap`
-     (if the `HOMEBREW_TAP_GITHUB_TOKEN` repo secret is set)
+     (via the `HOMEBREW_TAP_GITHUB_TOKEN` repo secret)
    - `checksums.txt`
    - CycloneDX SBOMs per archive
-   - GitHub Release with Conventional-Commit-grouped notes
+   - all of it attached to the GitHub Release release-please created,
+     whose notes are the new CHANGELOG section
 
 Version bump rules (while 0.x): `fix:` = patch, `feat:` = patch too,
 `feat!:` or `BREAKING CHANGE:` = minor. Once the first `1.0.0` ships,
@@ -119,8 +120,10 @@ semver becomes strict (`feat:` = minor).
 
 ### Emergency manual release
 
-Tag protection restricts `v*` pushes to admins only. If you're an
-admin and need to ship now without waiting for release-please:
+Release tags are immutable once pushed (the `release-tags` ruleset
+blocks moving or deleting them), so double-check before pushing. If
+you're a maintainer and need to ship now without waiting for
+release-please:
 
 ```bash
 make release-check              # lint + test + vet + vuln + smoke + goreleaser check
