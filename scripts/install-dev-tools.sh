@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-shot install for shellboto's dev toolchain.
-# Re-running is safe — each tool is installed only if missing.
+# Re-running is safe: a tool is (re)installed only if it is missing or
+# not at the pinned version below, so this is also how you upgrade.
 #
 # Usage:  ./scripts/install-dev-tools.sh
 # After:  make hooks-install   (wires lefthook into .git/hooks)
@@ -23,30 +24,46 @@ case ":$PATH:" in
     *) warn "$GOBIN is not on your PATH — add it so the tools install below are usable." ;;
 esac
 
-# install_go_tool NAME IMPORT_PATH
+# Pinned versions. Keep the ones CI also uses in sync with
+# .github/workflows/ci.yml, release.yml and the Makefile.
+GOLANGCI_LINT_VERSION="v2.16.0"
+GORELEASER_VERSION="v2.20.6"
+GOVULNCHECK_VERSION="v1.11.0"
+GOIMPORTS_VERSION="v0.54.0"      # golang.org/x/tools
+LEFTHOOK_VERSION="v1.13.6"
+GITLEAKS_VERSION="v8.30.1"
+GIT_CHGLOG_VERSION="v0.15.4"
+
+# install_go_tool NAME IMPORT_PATH VERSION
 #
-# Runs `go install` only when the binary is missing, so re-running the
-# script is cheap.
+# Runs `go install IMPORT_PATH@VERSION` when the binary is missing or
+# was built from a different module version (read from the binary's
+# embedded build info), so re-running the script upgrades stale tools.
 install_go_tool() {
-    local name="$1" importpath="$2"
-    if command -v "$name" >/dev/null 2>&1; then
-        ok "$name already installed ($(command -v "$name"))"
-        return
+    local name="$1" importpath="$2" want="$3" path have
+    if path="$(command -v "$name" 2>/dev/null)"; then
+        have="$(go version -m "$path" 2>/dev/null | awk '$1 == "mod" { print $3; exit }')"
+        if [[ "$have" == "$want" ]]; then
+            ok "$name $want already installed ($path)"
+            return
+        fi
+        info "upgrading $name ${have:-(unknown version)} → $want …"
+    else
+        info "installing $name $want …"
     fi
-    info "installing $name …"
-    go install "$importpath"
-    ok "$name installed"
+    go install "${importpath}@${want}"
+    ok "$name $want installed"
 }
 
 section "Go-based tools"
 
-install_go_tool lefthook        github.com/evilmartians/lefthook@latest
-install_go_tool golangci-lint   github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-install_go_tool goreleaser      github.com/goreleaser/goreleaser/v2@latest
-install_go_tool git-chglog      github.com/git-chglog/git-chglog/cmd/git-chglog@latest
-install_go_tool gitleaks        github.com/zricethezav/gitleaks/v8@latest
-install_go_tool govulncheck     golang.org/x/vuln/cmd/govulncheck@latest
-install_go_tool goimports       golang.org/x/tools/cmd/goimports@latest
+install_go_tool lefthook        github.com/evilmartians/lefthook                         "$LEFTHOOK_VERSION"
+install_go_tool golangci-lint   github.com/golangci/golangci-lint/v2/cmd/golangci-lint    "$GOLANGCI_LINT_VERSION"
+install_go_tool goreleaser      github.com/goreleaser/goreleaser/v2                       "$GORELEASER_VERSION"
+install_go_tool git-chglog      github.com/git-chglog/git-chglog/cmd/git-chglog           "$GIT_CHGLOG_VERSION"
+install_go_tool gitleaks        github.com/zricethezav/gitleaks/v8                        "$GITLEAKS_VERSION"
+install_go_tool govulncheck     golang.org/x/vuln/cmd/govulncheck                         "$GOVULNCHECK_VERSION"
+install_go_tool goimports       golang.org/x/tools/cmd/goimports                          "$GOIMPORTS_VERSION"
 
 section "System tools"
 

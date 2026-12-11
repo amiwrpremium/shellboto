@@ -31,6 +31,14 @@ LDFLAGS := -X main.version=$(VERSION) \
 BIN     := bin/shellboto
 STRIPPED := bin/shellboto-stripped
 
+# Dev tool versions installed by the targets below when a tool is
+# missing. Keep in sync with .github/workflows/ci.yml and
+# scripts/install-dev-tools.sh (which also upgrades stale installs).
+GOLANGCI_LINT_VERSION ?= v2.16.0
+GORELEASER_VERSION    ?= v2.20.6
+GOVULNCHECK_VERSION   ?= v1.11.0
+GOIMPORTS_VERSION     ?= v0.54.0
+
 .PHONY: all build build-stripped test fmt lint vet vuln version tarball clean help help-cli install uninstall rollback test-deploy hooks-install hooks-uninstall release-snapshot release-check smoke
 
 all: build
@@ -49,19 +57,19 @@ test: ## Run full test suite
 	go test -count=1 -timeout 60s ./...
 
 fmt: ## Format Go sources (gofmt + goimports)
-	@command -v goimports >/dev/null 2>&1 || go install golang.org/x/tools/cmd/goimports@latest
+	@command -v goimports >/dev/null 2>&1 || go install golang.org/x/tools/cmd/goimports@$(GOIMPORTS_VERSION)
 	gofmt -l -w .
 	goimports -l -w -local github.com/amiwrpremium/shellboto .
 
 lint: ## Run golangci-lint across the tree
-	@command -v golangci-lint >/dev/null 2>&1 || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+	@command -v golangci-lint >/dev/null 2>&1 || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	golangci-lint run --timeout=3m
 
 vet: ## Static checks
 	go vet ./...
 
 vuln: ## Scan dependencies for known CVEs
-	@command -v govulncheck >/dev/null 2>&1 || go install golang.org/x/vuln/cmd/govulncheck@latest
+	@command -v govulncheck >/dev/null 2>&1 || go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	govulncheck ./...
 
 version: build ## Build + print the embedded version info
@@ -90,7 +98,7 @@ hooks-uninstall: ## Remove lefthook Git hooks
 	@command -v lefthook >/dev/null 2>&1 && lefthook uninstall || true
 
 release-snapshot: ## Local goreleaser dry-run; artifacts in dist/
-	@command -v goreleaser >/dev/null 2>&1 || go install github.com/goreleaser/goreleaser/v2@latest
+	@command -v goreleaser >/dev/null 2>&1 || go install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)
 	goreleaser release --snapshot --clean
 
 smoke: ## CGO_ENABLED=0 build (as releases), then open/backup/vacuum a temp DB with it
@@ -104,7 +112,7 @@ release-check: ## Pre-release sanity gate (lint + test + vet + vuln + smoke + go
 	$(MAKE) vet
 	$(MAKE) vuln
 	$(MAKE) smoke
-	@command -v goreleaser >/dev/null 2>&1 || go install github.com/goreleaser/goreleaser/v2@latest
+	@command -v goreleaser >/dev/null 2>&1 || go install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)
 	goreleaser check
 
 tarball: ## Tar+gzip the project (sibling to the project dir)
