@@ -28,16 +28,23 @@ sudo dpkg -i ./shellboto_0.2.0_linux_amd64.deb
 ### .rpm
 
 ```bash
-sudo dnf install ./shellboto-0.2.0-1.x86_64.rpm
+sudo dnf install ./shellboto_0.2.0_linux_amd64.rpm
 # or
-sudo rpm -ivh ./shellboto-0.2.0-1.x86_64.rpm
+sudo rpm -ivh ./shellboto_0.2.0_linux_amd64.rpm
 ```
 
-Both run the postinstall hook.
+Use `_linux_arm64` instead of `_linux_amd64` on ARM. Both run the
+postinstall hook.
+
+The binary goes to `/usr/local/bin` (nfpm `bindir`), the path the
+packaged unit, `install.sh`, `rollback.sh` and the OpenRC / runit /
+s6 scripts all use. Packages up to 0.1.3 put it in `/usr/bin` (nfpm's
+default), so their unit could not start; upgrading moves it.
 
 ## postinstall
 
-`packaging/postinstall.sh` runs on install + upgrade. It:
+`packaging/postinstall.sh` runs on install and upgrade (deb
+`configure <old-version>`, rpm `%post` with `$1` ≥ 2 on upgrade). It:
 
 1. Creates `/etc/shellboto/` (0700, root-owned) if absent.
 2. Copies `config.toml.example` → `config.toml` if no config
@@ -52,17 +59,34 @@ Both run the postinstall hook.
    Run: shellboto doctor
    ```
 
-It does **not** auto-start the service. That's a conscious step
-for the operator. If you want auto-start on install, add a
-`systemctl preset enable shellboto` to your own post-install
+On a fresh install it does **not** auto-start the service. That's a
+conscious step for the operator. If you want auto-start on install,
+add a `systemctl preset enable shellboto` to your own post-install
 tooling.
+
+On an **upgrade** it skips the copy/hints and instead runs
+`systemctl try-restart shellboto`, so a running bot picks up the new
+binary (a stopped one stays stopped). If the upgrade was started from
+a shell the bot spawned, the package manager is inside
+`shellboto.service`'s cgroup and a restart would kill it mid-upgrade,
+so the hook prints a reminder to restart afterwards instead. It also
+warns if the service ends up disabled: packages up to 0.1.3 disabled
+it on every upgrade, so after upgrading *from* those run
+`systemctl enable --now shellboto` once.
 
 ## preremove
 
-`packaging/preremove.sh` runs before package removal:
+`packaging/preremove.sh` runs before the old package's files are
+removed or replaced. It acts only on a real removal (deb `remove` /
+`deconfigure`, rpm `%preun` with `$1` = 0):
 
-1. Stop the service (`systemctl stop shellboto` if active).
-2. Disable the unit (`systemctl disable shellboto`).
+1. Disable the unit (`systemctl disable shellboto`).
+2. Stop the service (`systemctl --no-block stop shellboto`), unless
+   the removal was started from a shell the bot spawned; then it
+   prints a reminder to stop it afterwards instead.
+
+On an upgrade (deb `upgrade`, rpm `$1` = 1) it does nothing; the new
+package's postinstall restarts the service.
 
 It does **not** remove config or state. Both `/etc/shellboto/`
 and `/var/lib/shellboto/` are preserved across `apt remove` /

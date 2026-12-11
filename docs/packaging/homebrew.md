@@ -125,28 +125,26 @@ Existing users then get the cask on their next `brew upgrade`.
 ## PAT rotation
 
 Fine-grained PATs have mandatory expiration. When it lapses,
-`release.yml` logs "homebrew token permission denied" and
-releases still publish — just without the Homebrew push.
+`release.yml`'s preflight (`scripts/check-token.sh`) fails the job
+before goreleaser publishes anything, and the weekly `scheduled.yml`
+run warns about three weeks before the expiry date. See
+[../runbooks/release-token-expired.md](../runbooks/release-token-expired.md).
 
 Rotation procedure:
 
 1. Generate a new PAT (same scope).
 2. Replace the `HOMEBREW_TAP_GITHUB_TOKEN` secret in shellboto.
 3. Revoke the old PAT.
-4. Next release, the cask push resumes.
-
-No urgency if the tap goes stale — you just can't `brew upgrade`
-until it's fixed.
+4. Re-run the release: `gh workflow run release.yml --ref vX.Y.Z`.
 
 ## Without the tap secret
 
-Release still happens. The brew step in goreleaser logs:
-
-```
-• homebrew_casks: skipping because HOMEBREW_TAP_GITHUB_TOKEN is not set
-```
-
-And moves on. `.deb` / `.rpm` / archive assets all still publish.
+The secret is required. goreleaser publishes the GitHub Release
+*before* it pushes the cask, and an empty or expired token does not
+skip the cask step: it fails the job after the release is already
+public (and a plain re-run then trips over the already-uploaded
+assets). That is why `release.yml` checks the token first and stops
+before publishing anything when it is missing or rejected.
 
 ## Linux on Homebrew?
 
