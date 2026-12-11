@@ -3,6 +3,29 @@
 ## [0.1.4](https://github.com/amiwrpremium/shellboto/compare/v0.1.3...v0.1.4) (2026-12-11)
 
 
+### ⚠ Upgrade notes
+
+* **Upgrading the .deb/.rpm from 0.1.3 or earlier:** the old package's
+  pre-remove script disables the service during the upgrade. Run
+  `sudo systemctl enable --now shellboto` once afterwards. From 0.1.4 on,
+  upgrades keep the service enabled and restart it onto the new binary.
+* **Packages now install `/usr/local/bin/shellboto`**, the path the
+  packaged unit runs. Earlier packages put it in `/usr/bin`, so the
+  service could not start; the upgrade moves it.
+* **Released binaries can open the database now.** Up to 0.1.3 they were
+  built without cgo against a cgo-only SQLite driver and failed at
+  startup. Existing databases open unchanged and the audit chain still
+  verifies.
+* **Telegram commands work as commands.** Before, every `/command` ran as
+  shell text. `/audit-out` and `/audit-verify` are renamed to
+  `/audit_out` and `/audit_verify` (Telegram allows only `[a-z0-9_]`).
+* **User-role uploads are written as that user's shell account**, so
+  they can only create or overwrite files that account may write.
+* **`/adduser` refuses existing accounts.** Use `/users` (reinstate),
+  `/promote` or `/demote` instead.
+* **Homebrew ships a cask:** `brew install amiwrpremium/tap/shellboto`.
+
+
 ### Bug fixes
 
 * **ci:** unblock govulncheck, goreleaser check and node24 actions ([#29](https://github.com/amiwrpremium/shellboto/issues/29)) ([458d029](https://github.com/amiwrpremium/shellboto/commit/458d029954c75bd59a5e434c2bbc70992c88e75c))
