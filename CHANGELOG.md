@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.4](https://github.com/amiwrpremium/shellboto/compare/v0.1.3...v0.1.4) (2026-12-11)
+
+
+### Bug fixes
+
+* **ci:** unblock govulncheck, goreleaser check and node24 actions ([#29](https://github.com/amiwrpremium/shellboto/issues/29)) ([458d029](https://github.com/amiwrpremium/shellboto/commit/458d029954c75bd59a5e434c2bbc70992c88e75c))
+* **db:** use pure-Go SQLite driver so release builds can open the DB ([#32](https://github.com/amiwrpremium/shellboto/issues/32)) ([50db9a1](https://github.com/amiwrpremium/shellboto/commit/50db9a1412106c22af28f508455edeed9a961f31))
+* **packaging:** correct deb/rpm binary path and upgrade behaviour ([#35](https://github.com/amiwrpremium/shellboto/issues/35)) ([847bdee](https://github.com/amiwrpremium/shellboto/commit/847bdee63617df0b1bf92922e75bf16270124cb2))
+* **security:** close root-write, root-shell and RBAC bypasses from code sweep ([#33](https://github.com/amiwrpremium/shellboto/issues/33)) ([44a2f1c](https://github.com/amiwrpremium/shellboto/commit/44a2f1caad9e712bd4e8e71c8350cb2a428ca88a))
+* **telegram:** route slash commands instead of running them as shell ([#31](https://github.com/amiwrpremium/shellboto/issues/31)) ([a13584d](https://github.com/amiwrpremium/shellboto/commit/a13584d402ca5e03b0399ece6f41b07a1a55e841))
+
+
+### Documentation
+
+* link sibling project macontrol in README ([#19](https://github.com/amiwrpremium/shellboto/issues/19)) ([c3bb12a](https://github.com/amiwrpremium/shellboto/commit/c3bb12a3f11fd71e147ec7197e348b754f4ec218))
+* release-token runbook and settings accuracy ([#36](https://github.com/amiwrpremium/shellboto/issues/36)) ([1c158fe](https://github.com/amiwrpremium/shellboto/commit/1c158fefadc638c8fc91f1d16616eba3bb5897cb))
+
+
+### CI
+
+* harden workflows and catch drift early ([#34](https://github.com/amiwrpremium/shellboto/issues/34)) ([da699b0](https://github.com/amiwrpremium/shellboto/commit/da699b09eef713c00297c03fd328a18e872baf4a))
+
 ## [0.1.3](https://github.com/amiwrpremium/shellboto/compare/v0.1.2...v0.1.3) (2026-04-22)
 
 
