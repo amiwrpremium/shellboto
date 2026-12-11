@@ -3,6 +3,7 @@ package commands
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -161,6 +162,9 @@ func TestShellCwdErrorsOnMissingPID(t *testing.T) {
 }
 
 func TestShellCwdReturnsForOwnProcess(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("ShellCwd reads /proc/<pid>/cwd, which only exists on Linux")
+	}
 	// The test process itself has a readable /proc/self/cwd.
 	cwd, err := ShellCwd(os.Getpid())
 	if err != nil {

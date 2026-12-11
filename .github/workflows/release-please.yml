@@ -11,15 +11,40 @@ name: release-please
 on:
   push:
     branches: [master]
+  # Re-run after rotating RELEASE_PLEASE_TOKEN without a dummy commit:
+  #   gh workflow run release-please.yml -R amiwrpremium/shellboto
+  workflow_dispatch:
 
+# The job authenticates with RELEASE_PLEASE_TOKEN, not GITHUB_TOKEN, so
+# GITHUB_TOKEN only needs to read the repo (for the preflight checkout).
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+# Never run two release-please passes at once and never cancel one
+# half-way through updating the release PR or cutting a tag.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 jobs:
   release-please:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      # Fail fast with an actionable message instead of release-please's
+      # opaque "Bad credentials" when the PAT has expired or been
+      # revoked, and warn ~3 weeks before it expires.
+      - name: preflight — RELEASE_PLEASE_TOKEN is valid
+        env:
+          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: bash scripts/check-token.sh RELEASE_PLEASE_TOKEN 21
+
       # token: RELEASE_PLEASE_TOKEN (a PAT) — not the default GITHUB_TOKEN.
       # GitHub's anti-recursion rule suppresses downstream workflow triggers
       # for any action that uses GITHUB_TOKEN. That means a release-please
@@ -29,9 +54,11 @@ jobs:
       # creation look like real user events, so every downstream workflow
       # fires normally.
       #
-      # The PAT needs: Contents: Read+Write, Pull requests: Read+Write,
-      # Workflows: Read+Write (so release-please can update workflow
-      # files if needed). Scoped to this repo only. See SETTINGS.md.
+      # The PAT needs: Contents, Pull requests, Issues and Workflows, all
+      # Read+Write, scoped to this repo only. Workflows is required
+      # because updating the release branch past master commits that
+      # touch .github/workflows/ counts as changing workflow files.
+      # Rotation: docs/runbooks/release-token-expired.md
       - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
