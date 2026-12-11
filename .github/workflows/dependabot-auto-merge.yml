@@ -1,37 +1,43 @@
 name: dependabot-auto-merge
 
-# Auto-queues a squash merge for dependabot PRs that are patch-level
-# bumps AND are NOT labelled `security`. Minor + major bumps always
-# stay for human review; security-labelled patches also stay for
-# human review — shellboto handles root shells and bot tokens, so a
-# silent auto-merge of an "urgent security" patch is exactly what we
-# don't want.
+# Auto-queues a squash merge for Dependabot *version* updates that are
+# patch-level bumps. Minor + major bumps always stay for human review,
+# and so do Dependabot *security* updates — shellboto handles root
+# shells and bot tokens, so a silent auto-merge of an "urgent security"
+# patch is exactly what we don't want. Security updates land in the
+# `*-security` groups defined in .github/dependabot.yml, which is what
+# the dependency-group check below keys on.
 #
 # `gh pr merge --auto` queues the merge behind required status
-# checks — branch protection is the hard gate. If CI fails, the PR
-# never merges.
+# checks — the ruleset is the hard gate. If CI fails, the PR never
+# merges.
 
 on: pull_request
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   auto-merge:
-    if: github.actor == 'dependabot[bot]'
+    # The PR's author, not whoever triggered this run (github.actor).
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.repository == 'amiwrpremium/shellboto'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: fetch metadata
         id: meta
-        uses: dependabot/fetch-metadata@v3
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: auto-merge safe patch bumps
-        if: |
+        if: >-
           steps.meta.outputs.update-type == 'version-update:semver-patch' &&
-          !contains(github.event.pull_request.labels.*.name, 'security')
+          !endsWith(steps.meta.outputs.dependency-group, '-security')
         run: gh pr merge --auto --squash "$PR"
         env:
           PR: ${{ github.event.pull_request.html_url }}
