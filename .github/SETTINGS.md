@@ -1,8 +1,17 @@
 # GitHub repo settings — one-time setup
 
-All of these are UI-only. Apply once; none are enforced by files in
-this repo. Sequence: create repo → do **Before first push** → push
-code → do **After first push**.
+Repository settings, rulesets and secrets. These live in GitHub, not
+in files in this repo; apply them once. Sequence: create repo → do
+**Before first push** → push code → do **After first push**.
+
+To see what's actually configured right now:
+
+```bash
+gh api repos/amiwrpremium/shellboto/rulesets                       # list
+gh api repos/amiwrpremium/shellboto/rulesets/<id>                  # one ruleset, as JSON
+gh api repos/amiwrpremium/shellboto/actions/permissions/workflow   # default token permissions
+gh secret list -R amiwrpremium/shellboto
+```
 
 ## Before first push
 
@@ -33,10 +42,14 @@ Creating `amiwrpremium/shellboto` on GitHub:
 
 ### Workflow permissions — Actions → General
 
-- [ ] Workflow permissions: **"Read and write permissions"**.
-      release-please needs to push CHANGELOG commits + create tags.
-- [ ] **Allow GitHub Actions to create and approve pull requests.**
-      release-please opens PRs; dependabot opens PRs.
+- [ ] Workflow permissions: **"Read repository contents and packages
+      permissions"** (read-only default). Every workflow declares the
+      `permissions:` it needs, so nothing relies on a write default.
+      release-please authenticates with its own PAT, not
+      `GITHUB_TOKEN`.
+- [ ] **Allow GitHub Actions to create and approve pull requests**:
+      **off**. release-please opens its PR with its PAT, and
+      Dependabot opens PRs itself, not through Actions.
 
 ### Code security — Code security and analysis
 
@@ -63,73 +76,98 @@ appear. Then continue below.
 
 ## After first push
 
-### Branch protection — Branches → Add rule for `master`
+### Branch ruleset `master-protection` — Rules → Rulesets
 
-- [ ] Require a pull request before merging
-  - [ ] Require approvals: **1** (skip while solo).
-  - [ ] Dismiss stale approvals on new commits.
-  - [ ] Require conversation resolution before merge.
-- [ ] Require status checks to pass (select from dropdown once they
-      have run at least once):
-  - [ ] `lint` (ci.yml)
-  - [ ] `test (go 1.26)` + `test (go stable)` (ci.yml)
-  - [ ] `vet` (ci.yml)
-  - [ ] `vuln` (ci.yml)
-  - [ ] `shellcheck` (ci.yml)
-  - [ ] `gitleaks` (ci.yml)
-  - [ ] `commit-lint` (ci.yml — appears only once a PR has run)
-  - [ ] `goreleaser-check` (ci.yml)
+The repo uses a **ruleset**, not classic branch protection
+(`gh api …/branches/master/protection` returns 404). Target: the
+default branch.
+
+- [ ] Restrict deletions; block force pushes; require linear history.
+- [ ] Require a pull request before merging; allowed merge method:
+      **squash** only. Required approvals: 0 while solo (raise to 1
+      with collaborators); dismiss stale approvals on push.
+- [ ] Require status checks to pass, with **"Require branches to be up
+      to date before merging"** on. The check names must match the
+      job `name:` fields exactly (the check-run name, not the job id;
+      no `ci/` prefix). Each appears in the picker once it has run:
+  - [ ] `lint (gofmt + goimports + golangci-lint)`
+  - [ ] `test (go 1.26)`
+  - [ ] `test (go stable)`
+  - [ ] `vet`
+  - [ ] `govulncheck`
+  - [ ] `shellcheck`
+  - [ ] `gitleaks (full repo)`
+  - [ ] `commit-lint (Conventional Commits)` (appears once a PR has
+        run)
+  - [ ] `goreleaser check`
   - [ ] `analyze (go)` (codeql.yml)
-  - [ ] Require branches to be up to date before merging.
-- [ ] Require linear history.
-- [ ] Restrict who can force-push: **no one**.
-- [ ] Restrict who can delete: **no one**.
+  - [ ] *(Optional)* `pr-title (Conventional Commits)` and
+        `config-lint (actionlint + yamllint + deploy tests)`. They run
+        on every PR but aren't required yet.
 - [ ] *(Optional)* Require signed commits — turn on if your local
       GPG/SSH signing key is already configured in GitHub, otherwise
       skip. The other protections are plenty without this.
 
-### Tag protection — Tags → Protected tags → add `v*`
+Renaming a CI job changes its check name: update this ruleset in the
+same change, or every PR waits forever for the old name.
 
-- [ ] Pattern: **`v*`**.
-- [ ] Restrict who can push matching tags: **admins only**.
-  - release-please runs with the workflow `GITHUB_TOKEN`
-    (admin-level) and can push.
-  - Contributors can't `git push origin vX.Y.Z` by mistake.
-  - Admin override remains for true emergencies.
+### Tag ruleset `release-tags` — Rules → Rulesets
+
+Target: tags matching `refs/tags/v*`. Current rules: **restrict
+deletions, restrict updates, block force pushes**, with no bypass list.
+So once a `v*` tag exists, nobody can move or delete it.
+
+**Creation is not restricted**: anyone with write access can push a
+`v*` tag, and that triggers `release.yml`. That's acceptable while the
+owner is the only collaborator. Before adding collaborators:
+
+- [ ] Add **Restrict creations** to `release-tags`, with a bypass for
+      the **Repository admin** role. release-please creates tags
+      through the API with `RELEASE_PLEASE_TOKEN`, which acts as the
+      owner (an admin), so it keeps working.
 
 ## Secrets (when needed) — Secrets and variables → Actions
 
-- [ ] `RELEASE_PLEASE_TOKEN` **(required for automated releases)**:
-  - Without this, release-please falls back to `GITHUB_TOKEN`.
-    GitHub's anti-recursion rule then suppresses every downstream
-    workflow triggered by release-please: the release PR's CI
-    doesn't run, and the tag it creates on merge doesn't fire
-    `release.yml`. Result: the release PR looks blocked forever
-    and goreleaser never publishes the release artifacts
-    automatically.
+Both secrets are fine-grained PATs, and **both expire**. The weekly
+`scheduled.yml` run (`token-health`) warns three weeks before expiry
+and fails on a dead token. Rotation steps:
+[docs/runbooks/release-token-expired.md](../docs/runbooks/release-token-expired.md).
+
+- [ ] `RELEASE_PLEASE_TOKEN` **(required)**:
+  - Why a PAT: GitHub doesn't start other workflows from events
+    created with `GITHUB_TOKEN`, so with it the release PR's required
+    CI would never run and the tag would never fire `release.yml`.
+    Without the secret (or with a dead one) the release-please job
+    fails its preflight; it does not fall back to `GITHUB_TOKEN`.
   - Generate a fine-grained PAT at
     <https://github.com/settings/personal-access-tokens/new>:
     - Resource owner: your account.
     - Repository access: **Only select repositories** → this repo only.
-    - Repository permissions:
-      - **Contents**: Read and write
-      - **Pull requests**: Read and write
-      - **Workflows**: Read and write (release-please updates workflow
-        files if you ever add `extra-files` that include `.github/**`)
-    - Expiration: ≤ 1 year (fine-grained PATs cannot be infinite).
-  - Paste into repo secret named exactly `RELEASE_PLEASE_TOKEN`.
+    - Repository permissions, all **Read and write**:
+      - **Contents** (CHANGELOG/manifest commits, tags, releases)
+      - **Pull requests** (the release PR)
+      - **Issues** (release-please's `autorelease:` labels)
+      - **Workflows**: release-please rewrites its release branch on
+        top of `master`; when `master` changed files under
+        `.github/workflows/`, GitHub rejects that ref update without
+        it.
+    - Expiration: an explicit date (fine-grained PATs can't be
+      non-expiring); set a calendar reminder.
+  - `gh secret set RELEASE_PLEASE_TOKEN -R amiwrpremium/shellboto`
+    and paste at the prompt.
 
-- [ ] `HOMEBREW_TAP_GITHUB_TOKEN` *(optional, add when ready to
-      publish Homebrew)*:
+- [ ] `HOMEBREW_TAP_GITHUB_TOKEN` **(required for releases)**:
   - Use your existing `amiwrpremium/homebrew-tap` repo (a single
     tap can host every cask/formula across all your projects). If you
     don't have one yet, create an empty public repo with that
     name; goreleaser populates it on first release.
   - Generate a fine-grained PAT scoped to **only that one repo**,
     **Contents: Read and write**.
-  - Paste as the secret value.
-  - Without the secret, goreleaser silently skips the tap push; the
-    rest of the release completes.
+  - `gh secret set HOMEBREW_TAP_GITHUB_TOKEN -R amiwrpremium/shellboto`.
+  - goreleaser publishes the GitHub Release *before* the cask push,
+    and a missing or expired token fails that push rather than
+    skipping it. `release.yml` therefore checks the token first and
+    stops before publishing anything when it's bad.
 
 ## Notes
 
@@ -143,6 +181,11 @@ appear. Then continue below.
 - **Signed-commit requirement**: only turn on after confirming your
   local signing flow works against this repo — otherwise you'll
   block yourself.
-- **Rotate the `HOMEBREW_TAP_GITHUB_TOKEN`** periodically. Fine-
-  grained PATs have a required expiration; when it fires, releases
-  silently skip the brew push until you replace it.
+- **Rotate both PATs before they expire** — see the runbook above. An
+  expired `RELEASE_PLEASE_TOKEN` turns every push to `master` red and
+  stops releases; an expired `HOMEBREW_TAP_GITHUB_TOKEN` stops the
+  release job at its preflight.
+- **Inactive repos.** After 60 days without activity GitHub disables
+  scheduled workflows (only `scheduled.yml` has a cron, so required
+  checks are unaffected) and pauses Dependabot version updates. Re-enable
+  with `gh workflow enable scheduled.yml` and by pushing to `master`.

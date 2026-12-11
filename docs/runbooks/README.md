@@ -12,6 +12,7 @@ half-awake operator at 3 AM doesn't have to think.
 | [db-corruption.md](db-corruption.md) | SQLite reports integrity errors |
 | [shell-stuck.md](shell-stuck.md) | A user's pty has wedged, won't recover |
 | [disk-full.md](disk-full.md) | `/var/lib/shellboto/` (or its filesystem) is full |
+| [release-token-expired.md](release-token-expired.md) | release-please fails with "Bad credentials", or `token-health` warns a release PAT is expiring |
 
 ## Tooling that shows up across runbooks
 

@@ -24,11 +24,14 @@ merge a PR.
      `darwin/{amd64,arm64}`).
    - Archives (tar.gz).
    - `.deb` + `.rpm` via nfpm.
-   - Homebrew cask (pushed to the tap if
-     `HOMEBREW_TAP_GITHUB_TOKEN` is set).
+   - Homebrew cask, pushed to `amiwrpremium/homebrew-tap`
+     (`HOMEBREW_TAP_GITHUB_TOKEN`; checked before anything is
+     published).
    - `checksums.txt`.
    - CycloneDX SBOMs per archive.
-   - GitHub Release with grouped notes.
+   - Assets uploaded to the GitHub Release. release-please creates
+     that release (and its notes, the new CHANGELOG section) when it
+     tags; goreleaser keeps those notes and adds the files.
 
 Total time from PR merge to published artifacts: ~5–10 minutes.
 
@@ -105,9 +108,10 @@ git push origin v0.2.0
 `release.yml` reacts to the tag the same way either path created
 it.
 
-**Tag protection** (`.github/SETTINGS.md`) restricts `v*` pushes
-to admins. Contributors can't accidentally `git push origin
-v1.0.0`; only admins can.
+The `release-tags` ruleset (`.github/SETTINGS.md`) makes a pushed
+`v*` tag immutable: it can't be moved or deleted afterwards, so get
+it right. Tag *creation* isn't restricted yet; see SETTINGS.md before
+adding collaborators.
 
 Use this only in genuine emergencies. For normal work, the
 release-please PR flow is correct.
@@ -127,8 +131,7 @@ Takes ~1–2 minutes.
 
 - Binaries on GitHub Releases page.
 - `.deb` + `.rpm` in assets.
-- Homebrew cask (if tap token set) committed to
-  `amiwrpremium/homebrew-tap`.
+- Homebrew cask committed to `amiwrpremium/homebrew-tap`.
 - CHANGELOG.md on master has the new section.
 - `.release-please-manifest.json` updated to the new version.
 
@@ -152,7 +155,7 @@ sudo apt install ./shellboto_0.2.0_linux_amd64.deb
 
 ### Homebrew (CLI on macOS):
 ```bash
-brew upgrade amiwrpremium/shellboto/shellboto
+brew update && brew upgrade amiwrpremium/tap/shellboto
 ```
 
 ## Troubleshooting releases
@@ -161,16 +164,24 @@ brew upgrade amiwrpremium/shellboto/shellboto
 
 Add the `Release-As: 0.1.0` trailer commit (see above).
 
-### The tag push fails with "workflow scope missing"
+### release-please fails with "Bad credentials"
 
-Your PAT is a fine-grained one without Workflows: Write. Regenerate
-the token with that scope.
+`RELEASE_PLEASE_TOKEN` is expired or revoked (HTTP 401). Every push
+to `master` shows a red ✗ and the release PR stops updating. Follow
+[../runbooks/release-token-expired.md](../runbooks/release-token-expired.md),
+then `gh workflow run release-please.yml`.
 
-### goreleaser-action fails with "homebrew token permission denied"
+### release-please fails with "Resource not accessible by personal access token"
 
-`HOMEBREW_TAP_GITHUB_TOKEN` is invalid or expired. Regenerate a
-fine-grained PAT scoped to the tap repo with Contents: Write,
-paste into the shellboto repo's secret.
+The token is alive but missing a permission (HTTP 403). Regenerate it
+with Contents, Pull requests, Issues and Workflows all Read and write
+(see the runbook). Workflows matters when `master` has changed files
+under `.github/workflows/` since the release branch was last written.
+
+### release.yml fails at "preflight — HOMEBREW_TAP_GITHUB_TOKEN is valid"
+
+The tap token is missing, expired or revoked. Nothing has been
+published yet. Rotate it per the runbook and re-run the job.
 
 ### The Homebrew cask pushed but `brew install` fails
 
