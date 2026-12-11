@@ -12,19 +12,27 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write       # needed to create GitHub release
-  packages: write       # reserved for future OCI/ghcr publishing
+  contents: write       # create the GitHub release and upload assets
+
+# One release per tag, and never cancel a release mid-upload.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
     name: goreleaser
+    # A manual dispatch on a branch must not publish anything.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0   # goreleaser needs full history for changelog
+          persist-credentials: false
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -32,22 +40,37 @@ jobs:
       # Final sanity gate: don't cut a release with a broken tree.
       - name: go test
         run: go test -count=1 -timeout 60s ./...
+      # Release binaries are built with CGO_ENABLED=0; test that way too.
+      - name: go test (CGO_ENABLED=0, as release builds)
+        env:
+          CGO_ENABLED: "0"
+        run: go test -count=1 -timeout 60s ./...
+
+      # goreleaser publishes the GitHub Release *before* it pushes the
+      # Homebrew cask, and an expired or missing tap token does not skip
+      # the cask: it fails the job after the release is already public.
+      # Check the credential first so a bad one fails before anything is
+      # published. Rotation: docs/runbooks/release-token-expired.md
+      - name: preflight — HOMEBREW_TAP_GITHUB_TOKEN is valid
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+        run: bash scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 7
 
       # syft is shelled out to by .goreleaser.yaml's `sboms:` block.
-      # Install it on the runner so the build can produce CycloneDX SBOMs.
+      # Install it on the runner so the build can produce SBOMs.
       - name: install syft
-        uses: anchore/sbom-action/download-syft@v0
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
 
       - name: goreleaser release
-        uses: goreleaser/goreleaser-action@v7
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           # Pinned; keep in sync with the `goreleaser check` job in ci.yml.
           version: v2.20.6
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional: set this repo secret to enable Homebrew tap push.
-          # Without it, goreleaser logs a warning and skips the brew step.
+          # Used by .goreleaser.yaml's homebrew_casks block to push the
+          # cask to amiwrpremium/homebrew-tap. Required: see preflight.
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
 
       # CHANGELOG.md is maintained by release-please — it's already up

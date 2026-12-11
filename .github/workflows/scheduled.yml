@@ -1,0 +1,61 @@
+name: scheduled
+
+# Weekly health check of master while nobody is pushing:
+#   - re-runs the full CI and CodeQL against current tool versions and
+#     the current Go vulnerability DB, so drift (new CVEs, a deprecated
+#     config key, an expired credential) turns up within a week instead
+#     of on the next unrelated PR;
+#   - verifies the release credentials and warns ~3 weeks before a PAT
+#     expires.
+#
+# This is the only workflow with a cron. GitHub disables scheduled
+# workflows after 60 days without repo activity; keeping the cron here
+# means that can only ever switch off this check, never the workflows
+# that back required status checks. Re-enable with:
+#   gh workflow enable scheduled.yml -R amiwrpremium/shellboto
+
+on:
+  schedule:
+    # Monday 05:17 UTC: just after Dependabot's 05:00 run, off the hour.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: scheduled-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  codeql:
+    uses: ./.github/workflows/codeql.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  token-health:
+    name: token-health (release credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: RELEASE_PLEASE_TOKEN
+        env:
+          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: bash scripts/check-token.sh RELEASE_PLEASE_TOKEN 21
+      - name: HOMEBREW_TAP_GITHUB_TOKEN
+        if: ${{ !cancelled() }}
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+        run: bash scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 21

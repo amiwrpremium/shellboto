@@ -4,7 +4,13 @@
 #
 # Minor + patch bumps are grouped into one PR per ecosystem per week to
 # keep review load predictable. Major bumps open individually so they
-# get proper attention.
+# get proper attention. Security updates go into their own `*-security`
+# group per ecosystem; dependabot-auto-merge.yml never auto-merges
+# those.
+#
+# cooldown: a version must have been public for 7 days before
+# Dependabot proposes it, so a hijacked or broken release is usually
+# yanked before it reaches us. Cooldown never delays security updates.
 #
 # Docs: https://docs.github.com/en/code-security/dependabot/dependabot-version-updates
 
@@ -29,8 +35,14 @@ updates:
     labels:
       - dependencies
       - go
+    cooldown:
+      default-days: 7
     groups:
+      go-security:
+        applies-to: security-updates
+        patterns: ["*"]
       go-minor-patch:
+        applies-to: version-updates
         update-types:
           - minor
           - patch
@@ -51,8 +63,14 @@ updates:
     labels:
       - dependencies
       - github-actions
+    cooldown:
+      default-days: 7
     groups:
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
       actions-minor-patch:
+        applies-to: version-updates
         update-types:
           - minor
           - patch
