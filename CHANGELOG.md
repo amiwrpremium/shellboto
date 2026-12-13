@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/amiwrpremium/shellboto/compare/v0.1.4...v0.1.5) (2026-12-13)
+
+
+### CI
+
+* check release tokens can write and dry-run the release on PRs ([#39](https://github.com/amiwrpremium/shellboto/issues/39)) ([d5a1f70](https://github.com/amiwrpremium/shellboto/commit/d5a1f7023210423f57b955d2bef33db888f4dde9))
+
 ## [0.1.4](https://github.com/amiwrpremium/shellboto/compare/v0.1.3...v0.1.4) (2026-12-11)
 
 
