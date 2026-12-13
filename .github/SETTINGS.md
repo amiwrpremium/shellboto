@@ -164,10 +164,12 @@ and fails on a dead token. Rotation steps:
   - Generate a fine-grained PAT scoped to **only that one repo**,
     **Contents: Read and write**.
   - `gh secret set HOMEBREW_TAP_GITHUB_TOKEN -R amiwrpremium/shellboto`.
-  - goreleaser publishes the GitHub Release *before* the cask push,
-    and a missing or expired token fails that push rather than
-    skipping it. `release.yml` therefore checks the token first and
-    stops before publishing anything when it's bad.
+  - release-please has already published the GitHub Release when
+    `release.yml` runs, and goreleaser pushes the cask after
+    uploading the assets: a missing, expired or read-only token fails
+    that push rather than skipping it. `release.yml` therefore checks
+    that the token is alive and can write to the tap, and stops
+    before uploading any asset when it can't.
 
 ## Notes
 

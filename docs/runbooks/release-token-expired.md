@@ -134,11 +134,18 @@ v0.1.4 did, before the preflight checked write access), goreleaser has
 already uploaded every asset. Don't re-run the job: it stops on the
 existing assets (HTTP 422) before it reaches the cask, and rebuilt
 assets wouldn't match the published checksums. After rotating the
-token, push the cask by hand: render it from the tag with the pinned
-goreleaser, check its `sha256` lines against the release's
-`checksums.txt`, and commit it to `Casks/shellboto.rb` in
-`amiwrpremium/homebrew-tap`. To re-cut a broken release instead, see
-[bad-release.md](bad-release.md).
+token, update the cask by hand: in `amiwrpremium/homebrew-tap`, edit
+`Casks/shellboto.rb`, bump `version`, and set each `sha256` to that
+archive's line in the release's `checksums.txt`:
+
+```bash
+gh release download vX.Y.Z -R amiwrpremium/shellboto -p checksums.txt -O - | grep '\.tar\.gz$'
+```
+
+Don't regenerate the cask with goreleaser: that rebuilds the archives
+(the binary embeds its build time), so its `sha256` values never match
+the published assets. To abandon the release and ship a fixed version
+instead, see [bad-release.md](bad-release.md).
 
 ## Afterwards
 

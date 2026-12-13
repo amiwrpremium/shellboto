@@ -128,11 +128,12 @@ This replaced the old `brews:` (Formula) block: goreleaser
 hard-deprecated `brews` in v2.16, and `goreleaser check` exits 2
 whenever a deprecated property is present, which fails CI.
 
-`HOMEBREW_TAP_GITHUB_TOKEN` is required. goreleaser publishes the
-GitHub Release *before* it pushes the cask, and an empty or expired
-token does not skip the cask: it fails the job after the release is
-already public. `release.yml` therefore checks the token
-(`scripts/check-token.sh`) before running goreleaser.
+`HOMEBREW_TAP_GITHUB_TOKEN` is required. goreleaser pushes the cask
+after uploading the assets, and an empty, expired or read-only token
+does not skip the cask: it fails the job once the assets are already
+up. `release.yml` therefore checks that the token is alive and can
+write to the tap (`scripts/check-token.sh`) before running
+goreleaser.
 
 See [homebrew.md](homebrew.md).
 
@@ -142,12 +143,13 @@ See [homebrew.md](homebrew.md).
 sboms:
   - artifacts: archive
     cmd: syft
-    args: ["$artifact", "--output", "cyclonedx-json=$document", "--enrich", "all"]
+    args: ["$artifact", "--output", "cyclonedx-json@1.6=$document", "--enrich", "all"]
 ```
 
 One SBOM per archive (4 archives → 4 SBOMs). CycloneDX JSON
 format (goreleaser's default would be SPDX, hence the explicit
-`args`). `syft` must be on the runner's PATH: `release.yml`
+`args`), pinned to spec 1.6 because syft v1.46+ defaults to 1.7; see
+[sbom.md](sbom.md). `syft` must be on the runner's PATH: `release.yml`
 installs it with `anchore/sbom-action/download-syft`.
 
 ## `changelog`

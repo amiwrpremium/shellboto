@@ -25,8 +25,8 @@ merge a PR.
    - Archives (tar.gz).
    - `.deb` + `.rpm` via nfpm.
    - Homebrew cask, pushed to `amiwrpremium/homebrew-tap`
-     (`HOMEBREW_TAP_GITHUB_TOKEN`; checked before anything is
-     published).
+     (`HOMEBREW_TAP_GITHUB_TOKEN`; checked, including write access
+     to the tap, before any asset is uploaded).
    - `checksums.txt`.
    - CycloneDX SBOMs per archive.
    - Assets uploaded to the GitHub Release. release-please creates
