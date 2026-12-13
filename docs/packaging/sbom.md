@@ -26,12 +26,19 @@ goreleaser configures:
 sboms:
   - artifacts: archive
     cmd: syft
-    args: ["$artifact", "--output", "cyclonedx-json=$document", "--enrich", "all"]
+    args: ["$artifact", "--output", "cyclonedx-json@1.6=$document", "--enrich", "all"]
 ```
 
 (goreleaser's default is SPDX; the explicit `args` select
 CycloneDX. Releases up to v0.1.3 shipped SPDX JSON because these
 `args` were missing.)
+
+The spec version is pinned to **CycloneDX 1.6**. syft v1.46 and later
+default to 1.7, which tools built on older syft/grype can't parse, so
+without the pin a routine `download-syft` bump would change the
+published format. The `goreleaser check` CI job builds the SBOMs on
+every PR and fails if the version drifts. Raise the pin on purpose,
+together with that check.
 
 One SBOM per archive. Artifact names:
 
@@ -56,7 +63,7 @@ curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -
 ## Running locally
 
 ```bash
-syft dist/shellboto_0.2.0_linux_x86_64.tar.gz --output cyclonedx-json
+syft dist/shellboto_0.2.0_linux_x86_64.tar.gz --output cyclonedx-json@1.6
 ```
 
 ## Consuming SBOMs

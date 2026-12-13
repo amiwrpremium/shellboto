@@ -13,18 +13,24 @@ incidents.
 ## Symptoms
 
 - **release-please job fails** on a push to `master`:
-  - `::error title=RELEASE_PLEASE_TOKEN expired or revoked::…` from
-    the preflight step, or, without the preflight,
+  - `::error title=RELEASE_PLEASE_TOKEN expired or revoked::…` or
+    `… cannot write to amiwrpremium/shellboto` from the preflight
+    step, or, without the preflight,
     `release-please failed: Bad credentials`.
   - `Bad credentials` is HTTP **401**: the token is expired, revoked
     or deleted. A token that's alive but lacks a permission fails
     with **403** / `Resource not accessible by personal access token`
     instead. Fix that by regenerating with the scopes below.
-- **release job fails** at `preflight — HOMEBREW_TAP_GITHUB_TOKEN is
-  valid`. Nothing has been published yet; fix the token and re-run.
-- **`scheduled.yml` → `token-health`** fails (dead token) or shows a
-  `… expires soon` warning (under 21 days left). This is the early
-  warning; act on it before the expiry date.
+- **release job fails** at `preflight — HOMEBREW_TAP_GITHUB_TOKEN can
+  write to the tap` (`expired or revoked`, `cannot write to
+  amiwrpremium/homebrew-tap` or `cannot see amiwrpremium/homebrew-tap`).
+  The release page exists, since release-please published it, but no
+  asset is uploaded and the tap is untouched; fix the token and
+  re-run.
+- **`scheduled.yml` → `token-health`** fails (dead token, or one that
+  can't write to its repository) or shows a `… expires soon` warning
+  (under 21 days left). This is the early warning; act on it before
+  the expiry date.
 - GitHub also emails the token owner about a week before a PAT
   expires.
 
@@ -41,8 +47,20 @@ unset TOKEN
 ```
 
 `HTTP/2.0 200` plus an expiration date means alive; `401` means dead.
-The weekly `token-health` job runs the same check
-(`scripts/check-token.sh`) against the stored secrets.
+
+Alive is not enough: fine-grained PATs can read every public
+repository, so only a write shows the token can push. The script the
+workflows use does both; the write it makes is the empty git blob,
+which changes nothing visible (no commit, ref or event):
+
+```bash
+read -rs HOMEBREW_TAP_GITHUB_TOKEN && export HOMEBREW_TAP_GITHUB_TOKEN
+bash scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 21 amiwrpremium/homebrew-tap
+unset HOMEBREW_TAP_GITHUB_TOKEN
+```
+
+The weekly `token-health` job and the release preflights run the same
+script against the stored secrets.
 
 ## Rotate `RELEASE_PLEASE_TOKEN`
 
@@ -100,18 +118,34 @@ The weekly `token-health` job runs the same check
    gh secret set HOMEBREW_TAP_GITHUB_TOKEN -R amiwrpremium/shellboto
    ```
 
-3. If a release job failed at the preflight, re-run it:
+3. Check it can write to the tap:
+   `gh workflow run scheduled.yml -R amiwrpremium/shellboto`, then
+   look at `token-health`.
+4. If a release job failed at the preflight, re-run it:
    `gh run rerun <run-id> -R amiwrpremium/shellboto`.
-4. Revoke the old token.
+5. Revoke the old token, unless you edited it in place (editing a
+   fine-grained PAT's repositories or permissions keeps its value, so
+   the secret doesn't change).
 
-### If the release was already published
+### If the cask push failed after the assets were uploaded
 
-Without the `release.yml` preflight (or if the token dies between the
-preflight and the push), goreleaser publishes the GitHub Release and
-uploads the assets **before** it pushes the cask, then fails. A plain
-re-run then trips over the already-uploaded assets. After rotating the
-token, see [bad-release.md](bad-release.md) for re-cutting a release,
-or update the tap's cask by hand from the published `checksums.txt`.
+If the token passed the preflight but the cask push still failed (as
+v0.1.4 did, before the preflight checked write access), goreleaser has
+already uploaded every asset. Don't re-run the job: it stops on the
+existing assets (HTTP 422) before it reaches the cask, and rebuilt
+assets wouldn't match the published checksums. After rotating the
+token, update the cask by hand: in `amiwrpremium/homebrew-tap`, edit
+`Casks/shellboto.rb`, bump `version`, and set each `sha256` to that
+archive's line in the release's `checksums.txt`:
+
+```bash
+gh release download vX.Y.Z -R amiwrpremium/shellboto -p checksums.txt -O - | grep '\.tar\.gz$'
+```
+
+Don't regenerate the cask with goreleaser: that rebuilds the archives
+(the binary embeds its build time), so its `sha256` values never match
+the published assets. To abandon the release and ship a fixed version
+instead, see [bad-release.md](bad-release.md).
 
 ## Afterwards
 

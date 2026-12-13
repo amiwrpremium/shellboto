@@ -107,7 +107,8 @@ run the binary ("is damaged and can't be opened").
 Releases up to v0.1.3 pushed `Formula/shellboto.rb` via goreleaser's
 `brews:` block, which goreleaser deprecated (hard-deprecated in
 v2.16, so `goreleaser check` fails on it). After the first release
-that pushes the cask, clean up the tap repo once:
+that pushes the cask, clean up the tap repo once (done for v0.1.4 in
+homebrew-tap `dab3189`):
 
 1. Add `tap_migrations.json` at the tap root so existing installs
    follow the rename:
@@ -120,14 +121,24 @@ that pushes the cask, clean up the tap repo once:
 
 2. Delete `Formula/shellboto.rb`.
 
-Existing users then get the cask on their next `brew upgrade`.
+`brew update` switches an existing formula install to the cask only
+when the user trusts the cask; most installs trusted just the
+formula, so Homebrew prints a notice instead and leaves 0.1.3 in
+place. Its suggested fix installs the cask while the formula is still
+linked, so the old binary stays on `PATH`. The order that works:
+
+```bash
+brew uninstall --formula shellboto
+brew install --cask amiwrpremium/tap/shellboto
+```
 
 ## PAT rotation
 
-Fine-grained PATs have mandatory expiration. When it lapses,
-`release.yml`'s preflight (`scripts/check-token.sh`) fails the job
-before goreleaser publishes anything, and the weekly `scheduled.yml`
-run warns about three weeks before the expiry date. See
+Fine-grained PATs have mandatory expiration. When it lapses, or
+can't write to the tap, `release.yml`'s preflight
+(`scripts/check-token.sh`) fails the job before goreleaser uploads
+any asset, and the weekly `scheduled.yml` run warns about three
+weeks before the expiry date. See
 [../runbooks/release-token-expired.md](../runbooks/release-token-expired.md).
 
 Rotation procedure:
@@ -135,16 +146,19 @@ Rotation procedure:
 1. Generate a new PAT (same scope).
 2. Replace the `HOMEBREW_TAP_GITHUB_TOKEN` secret in shellboto.
 3. Revoke the old PAT.
-4. Re-run the release: `gh workflow run release.yml --ref vX.Y.Z`.
+4. If a release failed at the preflight, re-run it:
+   `gh workflow run release.yml --ref vX.Y.Z`. If it failed later,
+   at the cask push, don't re-run; see the runbook.
 
 ## Without the tap secret
 
-The secret is required. goreleaser publishes the GitHub Release
-*before* it pushes the cask, and an empty or expired token does not
-skip the cask step: it fails the job after the release is already
-public (and a plain re-run then trips over the already-uploaded
-assets). That is why `release.yml` checks the token first and stops
-before publishing anything when it is missing or rejected.
+The secret is required. release-please has already published the
+GitHub Release (without assets) when `release.yml` starts; goreleaser
+uploads the assets and pushes the cask last, and an empty, expired or
+read-only token does not skip the cask step: it fails the job after
+the assets are up (and a plain re-run then trips over them). That is
+why `release.yml` first checks that the token is alive and can write
+to the tap, and stops before uploading anything when it can't.
 
 ## Linux on Homebrew?
 

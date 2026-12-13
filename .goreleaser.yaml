@@ -113,11 +113,14 @@ checksum:
 # CycloneDX JSON, one per archive. goreleaser's default would be SPDX
 # (`spdx-json`); the docs and downstream tooling (Grype,
 # Dependency-Track) expect CycloneDX. `--enrich all` matches
-# goreleaser's default enrichment.
+# goreleaser's default enrichment. The spec version is pinned: syft
+# v1.46+ defaults to CycloneDX 1.7, which consumers built on older
+# syft/grype reject, so a download-syft bump would otherwise change
+# the published format silently. Raise it deliberately.
 sboms:
   - artifacts: archive
     cmd: syft
-    args: ["$artifact", "--output", "cyclonedx-json=$document", "--enrich", "all"]
+    args: ["$artifact", "--output", "cyclonedx-json@1.6=$document", "--enrich", "all"]
 
 # Homebrew tap publication: a Cask pushed to Casks/ in
 # amiwrpremium/homebrew-tap. Needs the HOMEBREW_TAP_GITHUB_TOKEN repo

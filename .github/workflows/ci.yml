@@ -243,9 +243,13 @@ jobs:
   # and release-please reads master's history, so the title must be a
   # Conventional Commit too. The title is attacker-controlled text: it
   # only ever reaches the shell through an env var.
+  # Dependabot's titles are generated from the `chore(deps)` prefix in
+  # dependabot.yml and routinely run past the 72-char subject limit
+  # ("bump X from A to B in the Y group"); its commits are still checked
+  # by commit-lint above.
   pr-title:
     name: pr-title (Conventional Commits)
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -313,3 +317,48 @@ jobs:
           args: build --snapshot --clean --single-target --id shellboto --output dist/shellboto-smoke
       - name: smoke-test release binary against a fresh DB
         run: scripts/smoke-db.sh dist/shellboto-smoke
+      # The rest of .goreleaser.yaml (archives, .deb/.rpm, SBOMs,
+      # checksums, the cask) otherwise first runs on a v* tag, after
+      # release-please has already published the release. Dry-run the
+      # whole release here so a goreleaser, nfpm or syft change (or a
+      # Dependabot bump of one) breaks a PR instead. --snapshot never
+      # publishes; keep the syft pin in sync with release.yml.
+      - name: install syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - name: goreleaser release (snapshot, nothing published)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          args: release --snapshot --clean
+        env:
+          # Only templated when publishing the cask, which --snapshot
+          # skips; set so the template never hits a missing key.
+          HOMEBREW_TAP_GITHUB_TOKEN: snapshot-not-used
+      - name: check release artifacts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          fail=0
+          sboms=(dist/*.sbom.json)
+          if (( ${#sboms[@]} != 4 )); then
+            echo "::error file=.goreleaser.yaml::expected 4 SBOMs (one per archive), got ${#sboms[@]}"
+            fail=1
+          fi
+          for f in "${sboms[@]}"; do
+            v="$(jq -r '.specVersion' "$f")"
+            if [[ "$v" != 1.6 ]]; then
+              echo "::error file=.goreleaser.yaml::${f} is CycloneDX ${v}, expected the pinned 1.6"
+              fail=1
+            fi
+          done
+          debs=(dist/*_linux_amd64.deb)
+          if (( ${#debs[@]} != 1 )) || ! dpkg-deb -c "${debs[0]}" | grep -q ' \./usr/local/bin/shellboto$'; then
+            # The systemd unit and the deploy scripts all use this path.
+            echo "::error file=.goreleaser.yaml::the amd64 .deb must install /usr/local/bin/shellboto"
+            fail=1
+          fi
+          if [[ -z "$(find dist -path '*Casks*' -name shellboto.rb -size +0)" ]]; then
+            echo "::error file=.goreleaser.yaml::no Homebrew cask was rendered"
+            fail=1
+          fi
+          exit "$fail"
