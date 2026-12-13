@@ -5,8 +5,8 @@ name: scheduled
 #     the current Go vulnerability DB, so drift (new CVEs, a deprecated
 #     config key, an expired credential) turns up within a week instead
 #     of on the next unrelated PR;
-#   - verifies the release credentials and warns ~3 weeks before a PAT
-#     expires.
+#   - verifies the release credentials (alive and allowed to write to
+#     their repository) and warns ~3 weeks before a PAT expires.
 #
 # This is the only workflow with a cron. GitHub disables scheduled
 # workflows after 60 days without repo activity; keeping the cron here
@@ -53,9 +53,9 @@ jobs:
       - name: RELEASE_PLEASE_TOKEN
         env:
           RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: bash scripts/check-token.sh RELEASE_PLEASE_TOKEN 21
+        run: bash scripts/check-token.sh RELEASE_PLEASE_TOKEN 21 "$GITHUB_REPOSITORY"
       - name: HOMEBREW_TAP_GITHUB_TOKEN
         if: ${{ !cancelled() }}
         env:
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
-        run: bash scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 21
+        run: bash scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 21 amiwrpremium/homebrew-tap

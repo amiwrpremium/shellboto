@@ -38,12 +38,13 @@ jobs:
           sparse-checkout: scripts
 
       # Fail fast with an actionable message instead of release-please's
-      # opaque "Bad credentials" when the PAT has expired or been
-      # revoked, and warn ~3 weeks before it expires.
-      - name: preflight — RELEASE_PLEASE_TOKEN is valid
+      # opaque "Bad credentials" / "Resource not accessible" when the PAT
+      # has expired, been revoked or lost Contents: write here, and warn
+      # ~3 weeks before it expires.
+      - name: preflight — RELEASE_PLEASE_TOKEN can write to this repo
         env:
           RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: bash scripts/check-token.sh RELEASE_PLEASE_TOKEN 21
+        run: bash scripts/check-token.sh RELEASE_PLEASE_TOKEN 21 "$GITHUB_REPOSITORY"
 
       # token: RELEASE_PLEASE_TOKEN (a PAT) — not the default GITHUB_TOKEN.
       # GitHub's anti-recursion rule suppresses downstream workflow triggers

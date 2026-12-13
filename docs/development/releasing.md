@@ -178,10 +178,19 @@ with Contents, Pull requests, Issues and Workflows all Read and write
 (see the runbook). Workflows matters when `master` has changed files
 under `.github/workflows/` since the release branch was last written.
 
-### release.yml fails at "preflight — HOMEBREW_TAP_GITHUB_TOKEN is valid"
+### release.yml fails at "preflight — HOMEBREW_TAP_GITHUB_TOKEN can write to the tap"
 
-The tap token is missing, expired or revoked. Nothing has been
-published yet. Rotate it per the runbook and re-run the job.
+The tap token is missing, expired, revoked, or can't write to
+`amiwrpremium/homebrew-tap`. The release page exists (release-please
+published it) but no asset has been uploaded and the tap is untouched.
+Rotate the token per the runbook and re-run the job.
+
+### release.yml fails at the cask push, after the assets are uploaded
+
+Don't re-run: goreleaser stops on the assets that already exist
+(HTTP 422) before it reaches the cask, and rebuilt assets wouldn't
+match the published checksums anyway. Push the cask to the tap by
+hand instead; see the runbook.
 
 ### The Homebrew cask pushed but `brew install` fails
 

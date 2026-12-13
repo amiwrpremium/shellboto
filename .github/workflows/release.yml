@@ -46,15 +46,19 @@ jobs:
           CGO_ENABLED: "0"
         run: go test -count=1 -timeout 60s ./...
 
-      # goreleaser publishes the GitHub Release *before* it pushes the
-      # Homebrew cask, and an expired or missing tap token does not skip
-      # the cask: it fails the job after the release is already public.
-      # Check the credential first so a bad one fails before anything is
-      # published. Rotation: docs/runbooks/release-token-expired.md
-      - name: preflight — HOMEBREW_TAP_GITHUB_TOKEN is valid
+      # release-please has already published the GitHub Release (with
+      # no assets) by the time this job starts. goreleaser then uploads
+      # the assets and pushes the Homebrew cask last, and a tap token
+      # that is expired, missing, or lacks Contents: write on the tap
+      # does not skip the cask: it fails the job after the assets are
+      # up, and a re-run then trips over the existing assets (v0.1.4).
+      # Check the credential and its write access first, so a bad one
+      # fails before any asset is uploaded and fix-then-re-run works.
+      # Rotation: docs/runbooks/release-token-expired.md
+      - name: preflight — HOMEBREW_TAP_GITHUB_TOKEN can write to the tap
         env:
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
-        run: bash scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 7
+        run: bash scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 7 amiwrpremium/homebrew-tap
 
       # syft is shelled out to by .goreleaser.yaml's `sboms:` block.
       # Install it on the runner so the build can produce SBOMs.

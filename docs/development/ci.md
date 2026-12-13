@@ -51,9 +51,9 @@ Six workflows under `.github/workflows/`.
 | `shellcheck` | `ludeeus/action-shellcheck` 2.0.0 with ShellCheck v0.12.0 — `deploy/`, `packaging/`, `scripts/`, init scripts |
 | `gitleaks (full repo)` | full-history scan with `.gitleaks.toml` |
 | `commit-lint (Conventional Commits)` (PR only) | every PR commit through `scripts/commit-msg-check.sh` |
-| `pr-title (Conventional Commits)` (PR only) | the PR title through the same script — squash merges put the title on master |
+| `pr-title (Conventional Commits)` (PR only, skipped for Dependabot) | the PR title through the same script — squash merges put the title on master. Dependabot's generated titles (`bump X from A to B in the Y group`) routinely exceed the 72-char limit, so its PRs skip this; their commits still go through `commit-lint` |
 | `config-lint (actionlint + yamllint + deploy tests)` | actionlint (which also shellchecks every `run:` block), `yamllint -s .`, `deploy/lib_test.sh` |
-| `goreleaser check` | `goreleaser check` (goreleaser pinned, same version as `release.yml`), then `goreleaser build --snapshot --single-target` and `scripts/smoke-db.sh` against the result |
+| `goreleaser check` | `goreleaser check` (goreleaser pinned, same version as `release.yml`), then `goreleaser build --snapshot --single-target` and `scripts/smoke-db.sh` against the result, then a full `goreleaser release --snapshot` (syft installed as in `release.yml`) and checks on its output: four SBOMs at the pinned CycloneDX 1.6, the `.deb` installing `/usr/local/bin/shellboto`, a rendered cask. The release config otherwise first runs on a tag, after the release is already published |
 
 ### Required status checks
 
@@ -101,10 +101,12 @@ Weekly, and on demand (`gh workflow run scheduled.yml`):
   master. Catches drift while nobody pushes: a new CVE in the Go
   vulnerability DB, a tool deprecation, an expired credential.
 - **`token-health`** — `scripts/check-token.sh` against
-  `RELEASE_PLEASE_TOKEN` and `HOMEBREW_TAP_GITHUB_TOKEN`. Fails on a
-  rejected (expired / revoked) token and warns when the
-  `github-authentication-token-expiration` header is under 21 days
-  away. See
+  `RELEASE_PLEASE_TOKEN` (write access to this repo) and
+  `HOMEBREW_TAP_GITHUB_TOKEN` (write access to
+  `amiwrpremium/homebrew-tap`). Fails on a rejected (expired /
+  revoked) token or one that can't write to its repository, and warns
+  when the `github-authentication-token-expiration` header is under 21
+  days away. See
   [../runbooks/release-token-expired.md](../runbooks/release-token-expired.md).
 
 GitHub still disables *this* workflow after 60 days without repo
@@ -120,11 +122,14 @@ does nothing.
 Single job, `goreleaser`:
 
 1. `go test ./...`, then again with `CGO_ENABLED=0`.
-2. Preflight: `scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN`.
-   goreleaser publishes the GitHub Release *before* it pushes the
-   Homebrew cask, and a bad tap token fails the job at that point
-   rather than skipping the cask — so the credential is checked
-   before anything is published.
+2. Preflight: `scripts/check-token.sh HOMEBREW_TAP_GITHUB_TOKEN 7
+   amiwrpremium/homebrew-tap` — the token is alive *and* can write
+   to the tap. release-please has already published the GitHub
+   Release (without assets) when this job starts; goreleaser uploads
+   the assets and pushes the cask last, and a bad tap token fails the
+   job there rather than skipping the cask. After that a re-run trips
+   over the uploaded assets, so the credential is checked before any
+   asset is uploaded; fix it and re-run.
 3. Install syft (for the `sboms:` block).
 4. `goreleaser release --clean` (goreleaser v2.20.6, pinned).
 
@@ -155,9 +160,11 @@ Fires on every push to master, and manually
 (`gh workflow run release-please.yml`), e.g. after rotating its
 token.
 
-1. Preflight: `scripts/check-token.sh RELEASE_PLEASE_TOKEN` — an
-   expired or revoked PAT fails here with a pointer to the runbook
-   instead of release-please's bare "Bad credentials".
+1. Preflight: `scripts/check-token.sh RELEASE_PLEASE_TOKEN 21
+   "$GITHUB_REPOSITORY"` — an expired or revoked PAT, or one without
+   Contents: write here, fails with a pointer to the runbook instead
+   of release-please's bare "Bad credentials" / "Resource not
+   accessible".
 2. `googleapis/release-please-action` v5 with
    `token: ${{ secrets.RELEASE_PLEASE_TOKEN }}`.
 
