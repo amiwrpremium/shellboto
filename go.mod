@@ -8,7 +8,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/creack/pty v1.1.24
 	github.com/glebarez/sqlite v1.11.0
-	github.com/go-telegram/bot v1.31.1
+	github.com/go-telegram/bot v1.32.0
 	go.uber.org/zap v1.28.0
 	golang.org/x/sys v0.51.0
 	gopkg.in/yaml.v3 v3.0.1
